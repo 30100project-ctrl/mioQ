@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "694916909949",
+    "project_id": "qganizer",
+    "storage_bucket": "qganizer.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:694916909949:android:3071ddbe05503dc1fe9a14",
+        "android_client_info": {
+          "package_name": "com.example.mioq_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8mrwtJ5Noh6qRE4xh5aBt9U9uC1BPJT8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:694916909949:android:507a004750c26503fe9a14",
+        "android_client_info": {
+          "package_name": "com.example.qganizer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8mrwtJ5Noh6qRE4xh5aBt9U9uC1BPJT8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

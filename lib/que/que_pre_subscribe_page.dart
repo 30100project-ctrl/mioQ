@@ -1,0 +1,340 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:persistent_bottom_nav_bar_v2/persistent_bottom_nav_bar_v2.dart';
+import 'package:provider/provider.dart';
+import 'package:qganizer/answer/make/answer_make_page.dart';
+import 'package:qganizer/que/que_subscribe_model.dart';
+import 'package:qganizer/stock/stock_button_page.dart';
+import 'package:qganizer/stock/stock_event_page.dart';
+import '../domain/quecontentinfo.dart';
+
+class QuePreSubscribePage extends StatefulWidget {
+
+  QuePreSubscribePage({
+    required this.title,
+    required this.sub,
+    required this.queCount,
+    required this.startTime,
+    required this.timeLimit,
+    required this.peopleCount,
+    required this.peopleLimit,
+    required this.myid,
+    required this.roomid,
+    required this.queid,
+  });
+  final String? title;
+  final String? sub;
+  final int? queCount;
+  final DateTime? startTime;
+  final DateTime? timeLimit;
+  final int? peopleCount;
+  final int? peopleLimit;
+  final String? myid;
+  final String? roomid;
+  final String? queid;
+
+  @override
+  State<QuePreSubscribePage> createState() => _QuePreSubscribePageState(
+      title: title,
+      sub: sub,
+      queCount: queCount,
+      startTime: startTime,
+      timeLimit: timeLimit,
+      peopleCount: peopleCount,
+      peopleLimit: peopleLimit,
+      myid: myid,
+      roomid: roomid,
+      queid: queid
+  );
+}
+
+class _QuePreSubscribePageState extends State<QuePreSubscribePage> {
+
+  _QuePreSubscribePageState({
+    required this.title,
+    required this.sub,
+    required this.queCount,
+    required this.startTime,
+    required this.timeLimit,
+    required this.peopleCount,
+    required this.peopleLimit,
+    required this.myid,
+    required this.roomid,
+    required this.queid,
+  });
+  final String? title;
+  final String? sub;
+  final int? queCount;
+  final DateTime? startTime;
+  final DateTime? timeLimit;
+  final int? peopleCount;
+  final int? peopleLimit;
+  final String? myid;
+  final String? roomid;
+  final String? queid;
+  @override
+  Widget build(BuildContext context) {
+    double _height = MediaQuery.of(context).size.height;
+    double _width = MediaQuery.of(context).size.width;
+
+    Timestamp timeLimits = Timestamp.fromDate(widget.timeLimit!);
+    Timestamp startTimes = Timestamp.fromDate(widget.startTime!);
+    final e = widget.timeLimit;
+    return ChangeNotifierProvider<QueSaveSubscribeModel>(
+      create: (_) => QueSaveSubscribeModel(myid:myid, roomid: roomid,queid: queid)..fetchUser(),
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          backgroundColor: Color.fromRGBO(36, 7, 255, 1),
+          title: Text(
+            textAlign: TextAlign.center,
+            '詳細',
+            style: TextStyle(
+              fontFamily: 'Murecho',//カスタムフォント
+              fontWeight: FontWeight.w400,
+              fontSize: 20,
+              color: Colors.white,
+            ),
+          ),
+          centerTitle: true,
+        ),
+        body: Consumer<QueSaveSubscribeModel>(
+            builder: (context, model, child) {
+              return Stack(
+                children: [
+                  SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(20.0),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: Colors.black26,
+                                width: 1,
+                              ),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            //テキスト　タイトル　期限　回答人数
+                            child: Padding(
+                              padding: const EdgeInsets.all(20.0),
+                              child: Column(
+                                children: [
+                                  //テキスト　タイトル
+                                  Text(
+                                    textAlign: TextAlign.left,
+                                    'タイトル',
+                                    style: TextStyle(
+                                      fontFamily: 'Murecho',//カスタムフォント
+                                      fontWeight: FontWeight.w400,
+                                      fontSize: 20,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${widget.title}',
+                                    style: TextStyle(
+                                      fontFamily: 'Murecho',//カスタムフォント
+                                      fontWeight: FontWeight.w400,
+                                      fontSize: 20,
+                                    ),
+                                  ),
+                                  Visibility(
+                                    visible:sub != null &&  sub != '' && sub!.isNotEmpty,
+                                    child: Text(
+                                      '説明',
+                                      style: TextStyle(
+                                        fontFamily: 'Murecho',//カスタムフォント
+                                        fontWeight: FontWeight.w400,
+                                        fontSize: 20,
+                                      ),
+                                    ),
+                                  ),
+                                  Visibility(
+                                    visible: sub != null  &&  sub != '' && sub!.isNotEmpty,
+                                    child: Text(
+                                      textAlign: TextAlign.left,
+                                      '$sub',
+                                      style: TextStyle(
+                                        fontFamily: 'Murecho',//カスタムフォント
+                                        fontWeight: FontWeight.w400,
+                                        fontSize: 20,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    height: _height * 0.02,
+                                  ),
+                                  //テキスト　期限　回答人数
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: _width * 0.04,
+                                      ),
+                                      //テキスト　回答期限　数字
+                                      Column(
+                                        children: [
+                                          //テキスト　回答期限
+                                          Text(
+                                            textAlign: TextAlign.center,
+                                            '回答期限',
+                                            style: TextStyle(
+                                              fontFamily: 'Murecho',//カスタムフォント
+                                              fontWeight: FontWeight.w400,
+                                              fontSize: 20,
+                                            ),
+                                          ),
+                                          //テキスト 2023/10/4
+                                          Container(
+                                            child: Text(
+                                              textAlign: TextAlign.center,
+                                              '${e?.year}/${e?.month}/${e?.day} ${e?.hour}:${e?.minute}',
+                                              style: TextStyle(
+                                                fontFamily: 'Murecho',//カスタムフォント
+                                                fontWeight: FontWeight.w400,
+                                                fontSize: 20,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Expanded(child: SizedBox()),
+                                      //テキスト　回答人数　数字
+                                      Column(
+                                        children: [
+                                          //テキスト　回答人数
+                                          Text(
+                                            textAlign: TextAlign.center,
+                                            '回答人数',
+                                            style: TextStyle(
+                                              fontFamily: 'Murecho',//カスタムフォント
+                                              fontWeight: FontWeight.w400,
+                                              fontSize: 20,
+                                            ),
+                                          ),
+                                          //テキスト　234
+                                          Container(
+                                            width: _width * 0.2,
+                                            child: Text(
+                                              textAlign: TextAlign.center,
+                                              widget.peopleLimit == 0 ?
+                                              '${widget.peopleCount}人' :
+                                              '${widget.peopleCount}/${widget.peopleLimit}人',
+                                              style: TextStyle(
+                                                fontFamily: 'Murecho',//カスタムフォント
+                                                fontWeight: FontWeight.w400,
+                                                fontSize: 20,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      SizedBox(
+                                        width: _width * 0.04,
+                                      ),
+                                    ],
+                                  ),
+                                  SizedBox(
+                                    height: _height * 0.02,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Consumer<QueSaveSubscribeModel>(builder: (context, model, child){
+                          final List<QueContentInfo>? quecontentinfo = model.quecontentinfo;
+                          if (quecontentinfo == null || quecontentinfo.isEmpty){
+                            return Text('キューを追加しましょう');
+                          }
+                          final List<Widget>widgets = quecontentinfo
+                              .map(
+                                  (myref) =>
+                                  Container(
+                                    child:
+                                    myref.type == '選択問題'?
+                                    QMakeSelectEvent(
+                                        title: '${myref.title}',
+                                        truePoint: myref.truePoint,
+                                        falsePoint: myref.falsePoint,
+                                        contentList: myref.contentList,
+                                        answer: '${myref.answer}'):
+                                    QMakeWordEvent(
+                                        count: 0,
+                                        title: '${myref.title}',
+                                        truePoint: myref.truePoint,
+                                        falsePoint: myref.falsePoint,
+                                        careful: '${myref.carful}',
+                                        answer: '${myref.answer}'),
+                                  )
+                          ).toList();
+                          return ListView(
+                            shrinkWrap: true,
+                            physics: NeverScrollableScrollPhysics(),
+                            children: widgets,
+                          );
+                        }),
+                        SizedBox(
+                            height: _height * 0.05
+                        ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          ElevatedButton(
+                              child:Align(
+                                  alignment: Alignment(0, -0.2),
+                                  child: Murecho('戻る', 20)
+                              ),
+                              onPressed: () {
+                                Navigator.of(context).pop();
+
+                              },
+                              style: BlackButtonStyle(_width * 0.45 , _height * 0.07)
+                          ),
+                          SizedBox(
+                            width: _width * 0.02,
+                          ),
+                          ElevatedButton(
+                              child:Align(
+                                  alignment: Alignment(0, -0.2),
+                                  child: Murecho('回答', 20)
+                              ),
+                              onPressed: () async {
+                                await pushScreen<dynamic>(
+                                  context,
+                                  screen: AnswerMakePage(
+                                    title: widget.title,
+                                      queCount: widget.queCount,
+                                      peopleLimit: widget.peopleLimit,
+                                      startTime: startTimes,
+                                      timeLimit: timeLimits,
+                                      list:model.list,
+                                      myid:myid,
+                                      roomid:roomid,
+                                      queid:queid),
+                                  withNavBar: false,
+                                );
+                              },
+                              style: BlueButtonStyle(_width * 0.45, _height * 0.07)
+                          ),
+                        ],
+                      ),
+                      SizedBox(
+                        height: _height * 0.02,
+                      )
+                    ],
+                  )
+                ],
+              );
+            }
+        ),
+      ),
+    );
+  }
+}
