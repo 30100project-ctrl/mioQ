@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:persistent_bottom_nav_bar_v2/persistent_bottom_nav_bar_v2.dart';
 import 'package:provider/provider.dart';
 import 'package:qganizer/answer/make/answer_make_page.dart';
+import 'package:qganizer/answer/make/owner_make_answer_page.dart';
 import 'package:qganizer/que/que_subscribe_model.dart';
 import 'package:qganizer/stock/stock_button_page.dart';
 import 'package:qganizer/stock/stock_event_page.dart';
@@ -88,8 +89,8 @@ class _QueSubscribePageState extends State<QueSubscribePage> {
     double _width = MediaQuery.of(context).size.width;
 
     final e = widget.timeLimit?.toDate();
-    return ChangeNotifierProvider<QueSaveSubscribeModel>(
-      create: (_) => QueSaveSubscribeModel(myid:myid, roomid: roomid,queid: queid)..fetchUser(),
+    return ChangeNotifierProvider<QueSubscribeModel>(
+      create: (_) => QueSubscribeModel(myid:myid, roomid: roomid,queid: queid)..fetchUser(),
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: false,
@@ -106,7 +107,7 @@ class _QueSubscribePageState extends State<QueSubscribePage> {
           ),
           centerTitle: true,
         ),
-        body: Consumer<QueSaveSubscribeModel>(
+        body: Consumer<QueSubscribeModel>(
           builder: (context, model, child) {
             return Stack(
               children: [
@@ -269,7 +270,7 @@ class _QueSubscribePageState extends State<QueSubscribePage> {
                           ),
                         ),
                       ),
-                      Consumer<QueSaveSubscribeModel>(builder: (context, model, child){
+                      Consumer<QueSubscribeModel>(builder: (context, model, child){
                         final List<QueContentInfo>? quecontentinfo = model.quecontentinfo;
                         if (quecontentinfo == null || quecontentinfo.isEmpty){
                           return Text('データ取得中');

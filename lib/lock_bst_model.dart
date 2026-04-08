@@ -8,7 +8,6 @@ import 'package:qganizer/domain/roominfo.dart';
 
 class LockBarModel extends ChangeNotifier{
   bool isLoading = false;
-  String? email;
   String? name;
   String? username;
 
@@ -36,7 +35,6 @@ class LockBarModel extends ChangeNotifier{
   }
   void fetchUser() async{
     final user = FirebaseAuth.instance.currentUser;
-    this.email = user?.email;
 
     final uid = FirebaseAuth.instance.currentUser!.uid;
     final snapshot1 =
@@ -69,7 +67,6 @@ class LockBarModel extends ChangeNotifier{
         'delete': data['delete'],
         'date': date,
         'id' : makeroom['id'],
-        'type': makeroom['type'],
         'roomname': makeroom['roomname'],
         'roomsub': makeroom['roomsub'],
         'roompassword': makeroom['roompassword'],
@@ -84,7 +81,6 @@ class LockBarModel extends ChangeNotifier{
         data['delete'],
         date,
         makeroom['id'],
-        makeroom['type'],
         makeroom['roomname'],
         makeroom['roomsub'],
         makeroom['roompassword'],

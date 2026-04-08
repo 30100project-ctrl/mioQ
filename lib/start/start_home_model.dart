@@ -11,7 +11,6 @@ class StartHomeModel extends ChangeNotifier{
   bool isLoading = true;
   String? idPath;
 
-  String? email;
   String? name;
   String? username;
 
@@ -168,45 +167,6 @@ class StartHomeModel extends ChangeNotifier{
       if(snapshots.docs.isNotEmpty){
         lastDoc = snapshots.docs.last;
       }
-      // if(idList.isNotEmpty){
-      //   for(String id in idList){
-      //     dataCount -= 1;
-      //     final uid = FirebaseAuth.instance.currentUser!.uid;
-      //
-      //     final doc2 = FirebaseFirestore.instance.
-      //     collection('users').doc(uid);
-      //     await doc2.set({
-      //       'checkNumber': FieldValue.increment(-1),
-      //     },
-      //       SetOptions(merge: true),);
-      //
-      //     final followSnapshot =
-      //     await FirebaseFirestore.instance.collection('users').doc(uid).
-      //     collection('check').where('id', arrayContains: id).get();
-      //     List<prewwww>? Prewwww = followSnapshot.docs.map((DocumentSnapshot document) {
-      //       Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
-      //       final List id = data['id'];
-      //       final number = data['number'];
-      //       followDataCount = id.length;
-      //       followNumber = number;
-      //       deletedList.add({
-      //         id
-      //       });
-      //       return prewwww(
-      //           id
-      //       );
-      //     }).toList();
-      //     this.Prewwww = Prewwww;
-      //
-      //     final doc = FirebaseFirestore.instance
-      //         .collection('users').doc(uid)
-      //         .collection('check').doc('follow-stock$followNumber-$uid');
-      //
-      //     await doc.update({
-      //       'id':FieldValue.arrayRemove([id]),},
-      //     );
-      //   }
-      // }
     }
     endingLoading();
     if (!_isDisposed) {

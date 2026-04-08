@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 class RoomMakeSaveModel extends ChangeNotifier{
   final usernameController = TextEditingController();
-  final emailController = TextEditingController();
   final idController = TextEditingController();
   final passwordController = TextEditingController();
   final rePasswordController = TextEditingController();
@@ -47,7 +46,6 @@ class RoomMakeSaveModel extends ChangeNotifier{
 
   Future signup() async {
     this.name = usernameController.text;
-    this.email = emailController.text;
     this.username = idController.text;
     this.password = passwordController.text;
     this.repassword = rePasswordController.text;

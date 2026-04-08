@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:qganizer/answer/answer_fin_page.dart';
 import 'package:qganizer/answer/edit/answer_check_page.dart';
-import 'package:qganizer/answer/owner/owner_answer_page.dart';
-import 'package:qganizer/answer/owner/owner_check_page.dart';
 import 'package:qganizer/que/que_subscribe_page.dart';
 import 'package:qganizer/room/room_players_model.dart';
 import 'package:qganizer/stock/stock_button_page.dart';
 import 'package:qganizer/stock/stock_event_page.dart';
+
 class RoomPlayersPage extends StatefulWidget {
   RoomPlayersPage({
     required this.icon,
@@ -22,9 +21,9 @@ class RoomPlayersPage extends StatefulWidget {
 
   @override
   State<RoomPlayersPage> createState() => _RoomPlayersPageState(
-      icon: icon,
-      homeid: homeid,
-      roomid: roomid,
+    icon: icon,
+    homeid: homeid,
+    roomid: roomid,
     myname:myname,
   );
 }
@@ -63,6 +62,17 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
             if (model.delete == true) {
               return _buildRoomDeletedView(context, _width, _height);
             }
+
+            final reloadCallback = () {
+              setState(() {
+                model.getNowTime();
+                model.startLimitCount = 4;
+                model.reFetchListBool = true;
+                model.list.clear();
+                model.initializeData();
+              });
+            };
+
             return Stack(
               children: [
                 Stack(
@@ -154,124 +164,123 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                             ];
                           },
                           body:
-                              Center(
-                                  child: SingleChildScrollView(
-                                    child: Stack(
+                          Center(
+                              child: SingleChildScrollView(
+                                child: Stack(
+                                  children: [
+                                    Column(
                                       children: [
-                                        Column(
-                                          children: [
-                                            ListView.builder(
-                                                shrinkWrap: true,
-                                                physics: NeverScrollableScrollPhysics(),
-                                                itemCount: model.list.length,
-                                                itemBuilder: (BuildContext context, int index) {
-                                                  var item = model.list[index];
-                                                  if (model.list.isEmpty) { // itemCountが0ならそもそもbuilderは呼ばれない
-                                                    // ローディング表示などはListViewの外でハンドリングする方が一般的
-                                                    if (model.isLoading) { // isLoading は model.isLoading
-                                                      return Container(
-                                                        color: Colors.white,
-                                                        child: const Center(child: CircularProgressIndicator()),
-                                                      );
-                                                    } else {
-                                                      return Container(
-                                                        color: Colors.white,
-                                                        child: const Center(child: Text('キューを追加しましょう')),
-                                                      );
-                                                    }
-                                                  }else if(model.queListNullCheck == true){
-                                                    Center(
-                                                      child:
-                                                      Column(
-                                                        mainAxisAlignment: MainAxisAlignment.center,
-                                                        children: [
-                                                          Text(
-                                                            overflow: TextOverflow.ellipsis,
-                                                            textAlign: TextAlign.center,
-                                                            '${'右下のアイコンから\nキューを作成しましょう'}',
-                                                            style: const TextStyle(
-                                                              color: Colors.black38,
-                                                              fontFamily: 'Murecho',//カスタムフォント
-                                                              fontWeight: FontWeight.w600,
-                                                              fontSize: 15,
-                                                            ),
-                                                          ),
-                                                          SizedBox(
-                                                            height: _height * 0.09,
-                                                          )
-                                                        ],
-                                                      ),
-                                                    );
-                                                  }
-                                                  return Column(
-                                                    children: [
-                                                      _buildEventItem(item, model),
-                                                      SizedBox(height: _height * 0.02,)
-                                                    ],
+                                        ListView.builder(
+                                            shrinkWrap: true,
+                                            physics: NeverScrollableScrollPhysics(),
+                                            itemCount: model.list.length,
+                                            itemBuilder: (BuildContext context, int index) {
+                                              var item = model.list[index];
+                                              if (model.list.isEmpty) {
+                                                if (model.isLoading) {
+                                                  return Container(
+                                                    color: Colors.white,
+                                                    child: const Center(child: CircularProgressIndicator()),
+                                                  );
+                                                } else {
+                                                  return Container(
+                                                    color: Colors.white,
+                                                    child: const Center(child: Text('キューを追加しましょう')),
                                                   );
                                                 }
-                                            ),
-                                            Visibility(
-                                              visible:model.dataCount != model.list.length
-                                                  && model.dataCount != null && model.list.isNotEmpty,
-                                              child: Column(
-                                                children: [
-                                                  TextButton(
-                                                    onPressed:(){
-                                                      setState(() {
-                                                        model.fetchReQueList();
-                                                      });
-                                                    },
-                                                    child: Text(
-                                                      textAlign: TextAlign.center,
-                                                      'さらに読み込む',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Murecho',//カスタムフォント
-                                                        fontWeight: FontWeight.w400,
-                                                        fontSize: 20,
+                                              }else if(model.queListNullCheck == true){
+                                                return Center(
+                                                  child:
+                                                  Column(
+                                                    mainAxisAlignment: MainAxisAlignment.center,
+                                                    children: [
+                                                      Text(
+                                                        overflow: TextOverflow.ellipsis,
+                                                        textAlign: TextAlign.center,
+                                                        '${'右下のアイコンから\nキューを作成しましょう'}',
+                                                        style: const TextStyle(
+                                                          color: Colors.black38,
+                                                          fontFamily: 'Murecho',//カスタムフォント
+                                                          fontWeight: FontWeight.w600,
+                                                          fontSize: 15,
+                                                        ),
                                                       ),
-                                                    ),
+                                                      SizedBox(
+                                                        height: _height * 0.09,
+                                                      )
+                                                    ],
                                                   ),
-                                                  SizedBox(
-                                                    height: _height * 0.02,
-                                                  )
+                                                );
+                                              }
+                                              return Column(
+                                                children: [
+                                                  _buildEventItem(item, model, reloadCallback),
+                                                  SizedBox(height: _height * 0.02,)
                                                 ],
+                                              );
+                                            }
+                                        ),
+                                        Visibility(
+                                          visible:model.dataCount != model.list.length
+                                              && model.dataCount != null && model.list.isNotEmpty,
+                                          child: Column(
+                                            children: [
+                                              TextButton(
+                                                onPressed:(){
+                                                  setState(() {
+                                                    model.fetchReQueList();
+                                                  });
+                                                },
+                                                child: Text(
+                                                  textAlign: TextAlign.center,
+                                                  'さらに読み込む',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Murecho',//カスタムフォント
+                                                    fontWeight: FontWeight.w400,
+                                                    fontSize: 20,
+                                                  ),
+                                                ),
+                                              ),
+                                              SizedBox(
+                                                height: _height * 0.02,
+                                              )
+                                            ],
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          height: _height * 0.1,
+                                        )
+                                      ],
+                                    ),
+                                    Visibility(
+                                      visible: model.queListNullCheck == true,
+                                      child: Center(
+                                        child:
+                                        Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              overflow: TextOverflow.ellipsis,
+                                              textAlign: TextAlign.center,
+                                              '${'作成されたキューがありません'}',
+                                              style: const TextStyle(
+                                                color: Colors.black38,
+                                                fontFamily: 'Murecho',//カスタムフォント
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 15,
                                               ),
                                             ),
                                             SizedBox(
-                                              height: _height * 0.1,
+                                              height: _height * 0.09,
                                             )
                                           ],
                                         ),
-                                        Visibility(
-                                          visible: model.queListNullCheck == true,
-                                          child: Center(
-                                            child:
-                                            Column(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                Text(
-                                                  overflow: TextOverflow.ellipsis,
-                                                  textAlign: TextAlign.center,
-                                                  '${'作成されたキューがありません'}',
-                                                  style: const TextStyle(
-                                                    color: Colors.black38,
-                                                    fontFamily: 'Murecho',//カスタムフォント
-                                                    fontWeight: FontWeight.w600,
-                                                    fontSize: 15,
-                                                  ),
-                                                ),
-                                                SizedBox(
-                                                  height: _height * 0.09,
-                                                )
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                      ),
                                     ),
-                                  )
-                              ),
+                                  ],
+                                ),
+                              )
+                          ),
                         ),
                       ),
                     ),
@@ -299,7 +308,7 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                               ),
                               ElevatedButton(
                                   child:Align(
-                                      alignment: Alignment(0, -0.2),
+                                      alignment: const Alignment(0, -0.2),
                                       child: Murecho('戻る', 20)
                                   ),
                                   onPressed: ()async{
@@ -317,7 +326,7 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                 if(model.isLoading)
                   Container(
                     color: Colors.white,
-                    child: Center(
+                    child: const Center(
                       child: CircularProgressIndicator(),
                     ),
                   ),
@@ -327,45 +336,41 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
       ),
     );
   }
-  Widget _buildEventItem(Map<String, dynamic> item,RoomPlayersModel model) {
-    // itemModel は ChangeNotifierProvider で item ごとに作っている model
-    // (model.newOrNow を使うため)
 
-    // この nowtime は build メソッドの最初で定義されているものを使うか、
-    // itemModel 内で管理するか検討
+  Widget _buildEventItem(Map<String, dynamic> item, RoomPlayersModel model, VoidCallback reloadCallback) {
     final nowtime = DateTime.now();
 
-    // 条件を整理し、可読性を上げる
     if (item['startTime'] != item['endTime']) {
       if (item['endTime'].toDate().isAfter(nowtime)) {
-        if (item['newOrNow'] == 'now') { // 'now' や 'new' は定数化推奨
-          return _buildQNowEventItem(item, model);
+        if (item['newOrNow'] == 'now') {
+          return _buildQNowEventItem(item, model, reloadCallback);
         } else {
-          return _buildQNewEventItem(item, model); // _buildQNewEventItem も同様に作成
+          return _buildQNewEventItem(item, model, reloadCallback);
         }
-      } else { // endTime が過去
+      } else {
         if (item['fin'] != true) {
-          return _buildQFinAnswerEventItem(item,model); // 同様に作成
+          return _buildQFinAnswerEventItem(item, model, reloadCallback);
         } else {
-          return _buildQFinEventItem(item,model); // 同様に作成
+          return _buildQFinEventItem(item, model, reloadCallback);
         }
       }
-    } else { // startTime == endTime (常に開催中、または即時終了のイベント？)
+    } else {
       if (item['finhand'] != true) {
         if (item['newOrNow'] == 'now') {
-          return _buildQNowEventItem(item, model);
+          return _buildQNowEventItem(item, model, reloadCallback);
         } else {
-          return _buildQNewEventItem(item, model);
+          return _buildQNewEventItem(item, model, reloadCallback);
         }
-      } else { // finhand == true
+      } else {
         if (item['fin'] != true) {
-          return _buildQFinAnswerEventItem(item,model);
+          return _buildQFinAnswerEventItem(item, model, reloadCallback);
         } else {
-          return _buildQFinEventItem(item, model);
+          return _buildQFinEventItem(item, model, reloadCallback);
         }
       }
     }
   }
+
   Widget _buildRoomDeletedView(BuildContext context, double width, double height) {
     return Container(
       height: height,
@@ -375,10 +380,10 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Text( // 'このルームは削除されました' は固定文字列なので const を使用可能
+            const Text(
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              'このルームは削除されました', // '${}' は不要
+              'このルームは削除されました',
               style: TextStyle(
                 color: Colors.black38,
                 fontFamily: 'Murecho',
@@ -386,30 +391,17 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                 fontSize: 15,
               ),
             ),
-            SizedBox(height: height * 0.03), // ボタンとの間に少しスペースを設ける
+            SizedBox(height: height * 0.03),
             ElevatedButton(
-              child: const Align( // MurechoがconstならAlignもconstにできる
-                alignment: Alignment(0, -0.2),
-                child: Text( // 'このルームは削除されました' は固定文字列なので const を使用可能
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  'このルームは削除されました', // '${}' は不要
-                  style: TextStyle(
-                    color: Colors.black38,
-                    fontFamily: 'Murecho',
-                    fontWeight: FontWeight.w600,
-                    fontSize: 20,
-                  ),
-                ), // Murechoウィジェット
+              child: Align(
+                alignment: const Alignment(0, -0.2),
+                child: Murecho('戻る', 20),
               ),
               onPressed: () async {
-                if (Navigator.canPop(context)) { // popできるか確認
+                if (Navigator.canPop(context)) {
                   Navigator.of(context).pop();
                 }
               },
-              // BlackButtonStyle はカスタムスタイルと思われます。
-              // 実際の定義に合わせてください。
-              // 例: style: ElevatedButton.styleFrom(backgroundColor: Colors.black),
               style: BlackButtonStyle(width * 0.45, height * 0.07),
             ),
           ],
@@ -417,10 +409,11 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
       ),
     );
   }
-  Widget _buildQNowEventItem(Map<String, dynamic> item, RoomPlayersModel model) {
+
+  Widget _buildQNowEventItem(Map<String, dynamic> item, RoomPlayersModel model, VoidCallback reloadCallback) {
     return  QNowEvent(
       icon: item['icon'],
-      peopleLimit: model.peopleLimit,
+      peopleLimit: item['peopleLimit'],
       peopleCount: item['peopleCount'],
       myid: homeid!,
       roomid: roomid!,
@@ -431,7 +424,6 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
       timeLimit: item['endTime'],
       finhand: item['finhand'],
       qCount: item['queCount'],
-      owner: false,
       onPressed: () async{
         await Navigator.of(context).push(
             MaterialPageRoute(
@@ -442,7 +434,7 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                 sub: item['sub'],
                 startTime:item['startTime'],
                 timeLimit: item['endTime'],
-                peopleLimit: model.peopleLimit,
+                peopleLimit: item['peopleLimit'],
                 peopleCount: item['peopleCount'],
                 myid:  homeid!,
                 roomid:roomid!,
@@ -450,51 +442,17 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                 finhand: item['finhand'],
                 quepassword: item['quepassword'],),
             ));
-        setState(() {
-          model.getNowTime();
-          model.startLimitCount = model.list.length;
-          model.reFetchListBool = true;
-          model.list.clear();
-          model.fetchUser();
-          model.fetchQueList();
-        });
-      },
-      ownerOnPressed: () async {
-        await Navigator.of(context).push(
-            MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerCheckPage'),
-              builder: (context) =>  OwnerCheckPage(
-                peopleLimit: model.peopleLimit!,
-                peopleCount: item['peopleCount'],
-                myid: homeid!,
-                roomid: roomid!,
-                queid: item['id'],
-                title: item['title'],
-                sub: item['sub'],
-                startTime: item['startTime'],
-                timeLimit: item['endTime'],
-                finhand: item['finhand'],
-                myname: widget.myname,
-              ),
-            ));
-        setState(() {
-          model.getNowTime();
-          model.startLimitCount = model.list.length;
-          model.reFetchListBool = true;
-          model.list.clear();
-          model.fetchUser();
-          model.fetchQueList();
-        });
+        reloadCallback();
       },
       date: item['date'],
       fin: item['fin'],);
   }
-  Widget _buildQNewEventItem(Map<String, dynamic> item, RoomPlayersModel model) {
+
+  Widget _buildQNewEventItem(Map<String, dynamic> item, RoomPlayersModel model, VoidCallback reloadCallback) {
     return QNewEvent(
       now: model.now,
       icon: item['icon'],
-      ownerBool: false,
-      peopleLimit: model.peopleLimit!,
+      peopleLimit: item['peopleLimit'],
       peopleCount: item['peopleCount'],
       myid: homeid!,
       roomid:roomid!,
@@ -505,7 +463,6 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
       finhand :item['finhand'],
       qCount: item['queCount'],
       onPressed: () async{
-        model.list.remove;
         await Navigator.of(context).push(
             MaterialPageRoute(
               settings: RouteSettings(name: '/QueSubscribePage'),
@@ -515,7 +472,7 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                 queCount: item['queCount'],
                 startTime: item['startTime'],
                 timeLimit: item['endTime'],
-                peopleLimit: model.peopleLimit!,
+                peopleLimit: item['peopleLimit'],
                 peopleCount: item['peopleCount'],
                 myid: homeid!,
                 roomid: roomid!,
@@ -523,49 +480,17 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                 quepassword: item['quepassword'],
                 delete: item['delete'],),
             ));
-        setState(() {
-          model.getNowTime();
-          model.startLimitCount = model.list.length;
-          model.reFetchListBool = true;
-          model.list.clear();
-          model.fetchUser();
-          model.fetchQueList();
-        });
-      },
-      ownerOnPressed:() async {
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            settings: RouteSettings(name: '/OwnerCheckPage'),
-            builder: (context) =>OwnerCheckPage(
-              peopleLimit: model.peopleLimit,
-              peopleCount: item['peopleCount'],
-              myid: homeid!,
-              roomid: roomid!,
-              queid: item['id'],
-              title: item['title'],
-              sub: item['sub'],
-              startTime: item['startTime'],
-              timeLimit: item['endTime'],
-              finhand: item['finhand'],
-              myname: myname,
-            ),),);
-        setState(() {
-          model.getNowTime();
-          model.startLimitCount = model.list.length;
-          model.reFetchListBool = true;
-          model.list.clear();
-          model.fetchUser();
-          model.fetchQueList();
-        });
+        reloadCallback();
       },
       sub: item['sub'],
       date: item['date'],
       fin: item['fin'],);
   }
-  Widget _buildQFinAnswerEventItem(Map<String, dynamic> item, RoomPlayersModel model) {
+
+  Widget _buildQFinAnswerEventItem(Map<String, dynamic> item, RoomPlayersModel model, VoidCallback reloadCallback) {
     return QFinAnswerEvent(
       icon: item['icon'],
-      peopleLimit: model.peopleLimit!,
+      peopleLimit: item['peopleLimit'],
       peopleCount: item['peopleCount'],
       myid: homeid!,
       roomid: roomid!,
@@ -577,68 +502,15 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
       openlimit: model.openlimit,
       qCount: item['queCount'],
       finhand: item['finhand'],
-      owner:  false, date: item['date'], fin: item['fin'],
+      date: item['date'], fin: item['fin'],
       cancel: item['cancel'],
-      ownerOnPressed1: () async {
-        await Navigator.of(context).push(
-            MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerAnswerPage'),
-              builder: (context) =>  OwnerAnswerPage(
-                openlimit: item['openlimit'],
-                roomname: model.roomname,
-                title:item['title'],
-                queCount: item['queCount'],
-                myid:homeid!,
-                roomid: roomid!,
-                queid: item['id'],
-                cancel: item['cancel'],
-                myname: widget.myname,
-              ),
-            )
-        );
-        setState(() {
-          model.getNowTime();
-          model.startLimitCount = model.list.length;
-          model.reFetchListBool = true;
-          model.list.clear();
-          model.fetchUser();
-          model.fetchQueList();
-        });
-      },
-      ownerOnPressed2: () async {
-        await Navigator.of(context).push(
-            MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerCheckPage'),
-              builder: (context) =>  OwnerCheckPage(
-                peopleLimit: model.peopleLimit,
-                peopleCount: item['peopleCount'],
-                myid:homeid!,
-                roomid: roomid!,
-                queid: item['id'],
-                title: item['title'],
-                sub: item['sub'],
-                startTime: item['startTime'],
-                timeLimit: item['endTime'],
-                finhand: item['finhand'],
-                myname: myname,
-              ),
-            )
-        );
-        setState(() {
-          model.getNowTime();
-          model.startLimitCount = model.list.length;
-          model.reFetchListBool = true;
-          model.list.clear();
-          model.fetchUser();
-          model.fetchQueList();
-        });
-      },
     );
   }
-  Widget _buildQFinEventItem(Map<String, dynamic> item, RoomPlayersModel model) {
+
+  Widget _buildQFinEventItem(Map<String, dynamic> item, RoomPlayersModel model, VoidCallback reloadCallback) {
     return QFinEvent(
       icon: item['icon'],
-      peopleLimit: model.peopleLimit!,
+      peopleLimit: item['peopleLimit'],
       peopleCount: item['peopleCount'],
       myid: homeid!,
       roomid: roomid!,
@@ -649,38 +521,10 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
       timeLimit: item['endTime'],
       queCount: item['queCount'],
       finhand: item['finhand'],
-      owner: false,
       timeset: item['timeset'],
       date: item['date'],
       fin: item['fin'],
-      onPressed1: () async {
-        await Navigator.of(context).push(
-            MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerCheckPage'),
-              builder: (context) =>  OwnerCheckPage(
-                peopleLimit: model.peopleLimit,
-                peopleCount: item['peopleCount'],
-                myid: homeid!,
-                roomid:roomid!,
-                queid: item['id'],
-                title: item['title'],
-                sub: item['sub'],
-                startTime: item['startTime'],
-                timeLimit: item['endTime'],
-                finhand: item['finhand'],
-                myname: myname,
-              ),
-            )
-        );
-        setState(() {
-          model.getNowTime();
-          model.startLimitCount = model.list.length;
-          model.list.clear();
-          model.fetchUser();
-          model.fetchQueList();
-        });
-      },
-      onPressed2: () async{
+      onPressed: () async{
         await Navigator.of(context).push(
             MaterialPageRoute(
               settings: RouteSettings(name: '/ AnswerFinPage'),
@@ -691,27 +535,12 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                 title: item['title'],
                 sub: item['sub'],
                 timeLimit: item['endTime'],
-                owner: false,
                 timeset: item['timeset'],
                 startTime: item['startTime'],
               ),
             )
         );
-        setState(() {
-          _reloadData(model);
-        });
+        reloadCallback();
       },);
-  }
-
-// ページ遷移後のデータ再読み込み処理を共通化
-  void _reloadData(RoomPlayersModel model) {
-    // model2 は itemBuilder 内の model なので、適切に渡す必要がある
-    // もし model1 と model2 が実質的に同じものを参照しているのであれば、一つで良い
-    setState(() {
-      model.startLimitCount = model.list.length; // このロジックもmodel内に移せるか検討
-      model.reFetchListBool = true;
-      model.list.clear();
-      model.initializeData();
-    });
   }
 }

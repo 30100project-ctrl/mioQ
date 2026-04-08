@@ -509,7 +509,6 @@ class _MyHomePageState extends State<MyHomePage> {
                                                             model2.fetchUser();
                                                           });
                                                         },
-                                                        ownerBool: true,
                                                       ),
                                                       SizedBox(
                                                         height: _height * 0.02,
@@ -782,7 +781,6 @@ class _MyHomePageState extends State<MyHomePage> {
                                                                           builder: (_) {
                                                                             return RoomEventLockDialog(
                                                                               icon: model2.icon2,
-                                                                              roompassword:model2.roompassword!,
                                                                               roomid: item['roomid'],
                                                                               id: item['myid'],
                                                                             );

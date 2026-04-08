@@ -25,34 +25,10 @@ class AnswerRecheckPage extends StatefulWidget {
   var list;
 
   @override
-  State<AnswerRecheckPage> createState() => _AnswerRecheckPageState(
-    title: title,
-    startTime: startTime,
-    timeLimit: timeLimit,
-    list: list, myid:myid, roomid: roomid, queid: queid,
-  );
+  State<AnswerRecheckPage> createState() => _AnswerRecheckPageState();
 }
 
 class _AnswerRecheckPageState extends State<AnswerRecheckPage> {
-
-  _AnswerRecheckPageState({
-    required this.title,
-    required this.startTime,
-    required this.timeLimit,
-    required this.list,
-    required this.myid,
-    required this.roomid,
-    required this.queid,
-  });
-
-  String? title;
-  Timestamp? startTime;
-  Timestamp? timeLimit;
-  String? myid;
-  String? roomid;
-  String? queid;
-  var list;
-
   @override
   Widget build(BuildContext context) {
     DateTime nowtime;
@@ -115,7 +91,7 @@ class _AnswerRecheckPageState extends State<AnswerRecheckPage> {
                               child: Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
-                                  '$title',
+                                  '${widget.title}',
                                   style: TextStyle(
                                     fontFamily: 'Murecho',//カスタムフォント
                                     fontWeight: FontWeight.w400,
@@ -140,9 +116,9 @@ class _AnswerRecheckPageState extends State<AnswerRecheckPage> {
                                 ListView.builder(
                                     shrinkWrap: true,
                                     physics: NeverScrollableScrollPhysics(),
-                                    itemCount: list.length,
+                                    itemCount: widget.list.length,
                                     itemBuilder: (BuildContext context, int index) {
-                                      var item = list[index];
+                                      var item = widget.list[index];
                                       return ListTile(
                                         title:Column(
                                           children: [
@@ -246,104 +222,41 @@ class _AnswerRecheckPageState extends State<AnswerRecheckPage> {
                                 width: _width * 0.02,
                               ),
                               ElevatedButton(
-                                  child:Align(
-                                      alignment: Alignment(0, -0.2),
-                                      child: Murecho('回答する', 20)
-                                  ),
-                                  onPressed: () async{
-                                    //ここにモデルに入る何かを入力
-                                    model.myid = myid;
-                                    model.roomid = roomid;
-                                    model.queid = queid;
-                                    model.guessList = list;
-                                   await model.ownerCheck();
-                                     nowtime = DateTime.now();
-                                    await model.gudgefinhand(myid, roomid, queid);
-                                    if(nowtime.isBefore(e!) == false &&
-                                        startTime != timeLimit ||
-                                    model.finhand == true){
-                                      showDialog<void>(
-                                          context: context,
-                                          builder: (_) {
-                                            return
-                                              FinhandDialog(
-                                                owner: model.owner,
-                                              );
-                                          });
-                                    }else if(model.delete == true){
-                                      showDialog<void>(
-                                          context: context,
-                                          builder: (_) {
-                                            return
-                                              DeleteDialog(
-                                                owner: model.owner,
-                                              );
-                                          });
-                                    }else{
-                                      if(startTime != timeLimit ||
-                                          nowtime.isBefore(e!) == true
-                                      ){
-                                        await model.finalTimeGudge1(e);
-                                        if(model.finalGudgeBool == false){
-                                          showDialog<void>(
-                                              context: context,
-                                              barrierDismissible: false,
-                                              builder: (_) {
-                                                return
-                                                  TimeOverDialog(
-                                                    owner: model.owner,
-                                                  );
-                                              });
-                                        }else{
-                                          model.startLoading();
-                                          try{
-                                            await model.makeanswer();
-                                          }finally{
-                                            model.endingLoading();
-                                            if(model.owner == true){
-                                              Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                                            }else if(model.owner == false){
-                                              Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
-                                            }
-                                            final snackBar = SnackBar(
-                                              backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                              content: Text('編集しました'),
-                                            );
-                                            ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                                          }
-                                        }
-                                      }else if(startTime == timeLimit &&
-                                          model.finhand == true){
-                                        showDialog<void>(
-                                            context: context,
-                                            barrierDismissible: false,
-                                            builder: (_) {
-                                              return
-                                                TimeOverDialog(
-                                                  owner: model.owner,
-                                                );
-                                            });
-                                      }else{
-                                        model.startLoading();
-                                        try{
-                                          await model.makeanswer();
-                                        }finally{
-                                          model.endingLoading();
-                                          if(model.owner == true){
-                                            Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                                          }else if(model.owner == false){
-                                            Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
-                                          }
-                                          final snackBar = SnackBar(
-                                            backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                            content: Text('編集しました'),
-                                          );
-                                          ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                                        }
-                                      }
+                                child: Align(
+                                  alignment: const Alignment(0, -0.2),
+                                  child: Murecho('回答する', 20),
+                                ),
+                                onPressed: () async {
+                                  model.myid = widget.myid;
+                                  model.roomid = widget.roomid;
+                                  model.queid = widget.queid;
+                                  model.guessList = widget.list;
+
+                                  // 1. サーバーの最新ステータス（削除や手動終了）を念のため確認
+                                  await model.gudgefinhand(widget.myid, widget.roomid, widget.queid);
+                                  if (!mounted) return;
+
+                                  // 2. 削除済みチェック
+                                  if (model.delete == true) {
+                                    showDialog<void>(context: context, builder: (_) => DeleteDialog());
+                                    return;
+                                  }
+
+                                  // 3. 回答処理を実行（サーバー側で厳格な時刻判定が行われる）
+                                  try {
+                                    // contextを渡してダイアログ表示をmodelに任せる
+                                    await model.makeanswer(context, widget.timeLimit!);
+
+                                    // 成功時のみ画面を戻す
+                                    if (mounted && model.finalGudgeBool != false) {
+                                      Navigator.of(context).popUntil(ModalRoute.withName('/RoomPlayersPage'));
                                     }
-                                  },
-                                  style: BlueButtonStyle(_width * 0.45, _height * 0.07)
+                                  } catch (e) {
+                                    // ここでのエラーはmodel側のcatchで処理され、ダイアログが出る
+                                    print("回答ボタン押下後のエラー: $e");
+                                  }
+                                },
+                                style: BlueButtonStyle(_width * 0.45, _height * 0.07),
                               ),
                             ],
                           ),

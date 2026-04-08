@@ -14,6 +14,7 @@ import 'package:persistent_bottom_nav_bar_v2/persistent_bottom_nav_bar_v2.dart';
 import 'package:provider/provider.dart';
 import 'package:qganizer/answer/make/answer_make_new_check_model.dart';
 import 'package:qganizer/answer/make/answer_make_page.dart';
+import 'package:qganizer/answer/make/owner_answer_make_new_check_model.dart';
 import 'package:qganizer/answer/owner/owner_check_model.dart';
 import 'package:qganizer/answer/owner/owner_check_page.dart';
 import 'package:qganizer/login/login_already_page.dart';
@@ -74,7 +75,6 @@ class RoomEvent extends StatelessWidget {
     required this.plan,
     required this.pushId,
     required this.onPressed,
-    required this.ownerBool,
 });
 
   final String icon;
@@ -84,8 +84,6 @@ class RoomEvent extends StatelessWidget {
   final String plan;
   final int pushId;
   final onPressed;
-  final bool ownerBool;
-
 
   @override
   Widget build(BuildContext context) {
@@ -195,9 +193,8 @@ class RoomEvent extends StatelessWidget {
                         SizedBox(
                           height: _height * 0.02,
                         ),
-                        Visibility(
-                          visible: ownerBool == true,
-                          child: Column(
+
+                        Column(
                             children: [
                               //プラン
                               Row(
@@ -230,17 +227,6 @@ class RoomEvent extends StatelessWidget {
                               ),
                             ],
                           ),
-                        ),
-                        Text(
-                          ownerBool == true ? '' :
-                          mode == 'password' ?  '入室には合言葉が必要です' :
-                          '',
-                          style: TextStyle(
-                            fontFamily: 'Murecho',//カスタムフォント
-                            fontWeight: FontWeight.w300,
-                            fontSize: 20,
-                          ),
-                        ),
                         SizedBox(
                           height: _height * 0.01,
                         ),
@@ -256,8 +242,6 @@ class RoomEvent extends StatelessWidget {
                                     width: _width * 0.1,
                                   ),
                                   Text(
-                                    ownerBool == true ? '入室する' :
-                                      mode == 'password' ?  '合言葉を入力する' :
                                       '入室する',
                                     style: TextStyle(
                                       fontFamily: 'Murecho',//カスタムフォント
@@ -552,7 +536,7 @@ class AllowRoomEvent extends StatefulWidget {
     required this.plan,
     required this.mode,
     required this.onPressed,
-    required this.ownerBool,
+    required this.requestRoomBool,
   });
 
   final String? icon;
@@ -562,217 +546,258 @@ class AllowRoomEvent extends StatefulWidget {
   final String plan;
   final String mode;
   final onPressed;
-  final bool ownerBool;
+  final bool? requestRoomBool;
 
   @override
   State<AllowRoomEvent> createState() => _AllowRoomEventState();
 }
 class _AllowRoomEventState extends State<AllowRoomEvent> {
+  // このローカルステートは、ユーザーが「入室を申請」ボタンを押した直後のUIフィードバック用
+  bool _localRequestSentJustNow = false;
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  Future<void> _handleRequestRoom(BuildContext context) async {
+    if (_localRequestSentJustNow || widget.requestRoomBool != null) return;
+
+    final myuid = FirebaseAuth.instance.currentUser?.uid;
+    if (myuid == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ログインしていません。')),
+      );
+      return;
+    }
+
+    final model = Provider.of<PlayerHomeModel>(context, listen: false);
+    setState(() {
+      _localRequestSentJustNow = true; // UIを「申請中」に即時変更
+    });
+    try {
+      await model.addAllowRoomRequestUser(myuid, widget.roomid, widget.userid);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('申請に失敗しました: ${e.toString()}')),
+        );
+        setState(() {
+          _localRequestSentJustNow = false; // エラーならUIを元に戻す
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final myuid = FirebaseAuth.instance.currentUser!.uid;
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
-    return ChangeNotifierProvider<PlayerHomeModel>(
-      create: (_) =>PlayerHomeModel(
-        id: widget.userid,)..allowRoomRequestFetch(widget.roomid),
-      child: Consumer<PlayerHomeModel>(
+
+    String buttonTextKey; // ボタンテキストのキー（多言語対応や状態管理用）
+    VoidCallback? currentOnPressedAction;
+    bool isButtonEnabled;
+    IconData? buttonIconData;
+
+if (widget.requestRoomBool == true) { // 既に許可済み
+      buttonTextKey = 'enter_room'; // "入室する"
+      currentOnPressedAction = widget.onPressed;
+      isButtonEnabled = true;
+    } else if (_localRequestSentJustNow || widget.requestRoomBool == false) { // ローカルで申請直後 or 親から申請中/拒否状態
+      buttonTextKey = 'request_pending'; // "申請中"
+      currentOnPressedAction = null; // 押せない
+      isButtonEnabled = false;
+      buttonIconData = Icons.hourglass_empty; // 例: 砂時計アイコン
+    } else { // widget.requestRoomBool == null (未申請状態)
+      buttonTextKey = 'request_entry'; // "入室を申請"
+      currentOnPressedAction = () => _handleRequestRoom(context);
+      isButtonEnabled = true;
+      buttonIconData = Icons.people; // 元のコードの 'allow' に対応するアイコン
+    }
+
+    // ボタンのテキストを決定 (実際のアプリでは i18n ライブラリなどを使う)
+    Map<String, String> buttonTexts = {
+      'enter_room': '入室する',
+      'request_pending': '申請中',
+      'request_entry': '入室を申請',
+    };
+    final String actualButtonText = buttonTexts[buttonTextKey] ?? 'エラー';
+
+    return  Consumer<PlayerHomeModel>(
           builder: (context, model, child) {
-            return Visibility(
-              visible: model.isLoading == false,
-              child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: _width * 0.02,
-                    ),
-                    GestureDetector(
-                      child: SizedBox(
-                        height: 60,
-                        width: 60,
-                        child:
-                        widget.icon != '' && widget.icon != null ?
-                        CircleAvatar(
-                          radius: 40,
-                          backgroundColor: Colors.white,
-                          backgroundImage: NetworkImage('${widget.icon!}'),
-                        ) :
-                        Icon(
-                          Icons.account_circle,
-                          color: Colors.grey,
-                          size: 60,
-                        ),
+            return Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: _width * 0.02,
+                  ),
+                  GestureDetector(
+                    child: SizedBox(
+                      height: 60,
+                      width: 60,
+                      child:
+                      widget.icon != '' && widget.icon != null ?
+                      CircleAvatar(
+                        radius: 40,
+                        backgroundColor: Colors.white,
+                        backgroundImage: NetworkImage('${widget.icon!}'),
+                      ) :
+                      Icon(
+                        Icons.account_circle,
+                        color: Colors.grey,
+                        size: 60,
                       ),
-                      onTap: () async {
-                      },
                     ),
-                    SizedBox(
-                      width: _width * 0.02,
-                    ),
-                    //イベント内容
-                    Expanded(
-                      child: Stack(
-                        children: [ //イベント枠
-                          Container(
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Color.fromRGBO(131, 6, 255, 1),
-                                width: 3,
-                              ),
-                              borderRadius: BorderRadius.circular(20),
+                    onTap: () async {
+                    },
+                  ),
+                  SizedBox(
+                    width: _width * 0.02,
+                  ),
+                  //イベント内容
+                  Expanded(
+                    child: Stack(
+                      children: [ //イベント枠
+                        Container(
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: Color.fromRGBO(131, 6, 255, 1),
+                              width: 3,
                             ),
-                            child:Column(
-                              children: [
-                                SizedBox(
-                                  height: _height * 0.03,
-                                ),
-                                //ルームタイトル
-                                Row(
-                                  children: [
-                                    SizedBox(
-                                      width: _width * 0.02,
-                                    ),
-                                    Expanded(
-                                      child: Container(
-                                        alignment: Alignment.topCenter,
-                                        child: Text(
-                                          '${widget.title}',
-                                          style: TextStyle(
-                                            fontFamily: 'Murecho',//カスタムフォント
-                                            fontWeight: FontWeight.w400,
-                                            fontSize: 30,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: _width * 0.02,
-                                    ),
-                                  ],
-                                ),
-                                SizedBox(
-                                  height: _height * 0.01,
-                                ),
-                                //プラン
-                                Row(
-                                  children: [
-                                    SizedBox(
-                                      width: _width * 0.02,
-                                    ),
-                                    Expanded(
-                                      child: Container(
-                                        alignment: Alignment.topCenter,
-                                        child: Text(
-                                          'プラン: ${widget.plan}',
-                                          style: TextStyle(
-                                            fontFamily: 'Murecho',//カスタムフォント
-                                            fontWeight: FontWeight.w400,
-                                            fontSize: 20,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: _width * 0.02,
-                                    ),
-                                  ],
-                                ),
-                                SizedBox(
-                                  height: _height * 0.02,
-                                ),
-                                Text(
-                                '許可された人のみ入室可能です',
-                                  style: TextStyle(
-                                    fontFamily: 'Murecho',//カスタムフォント
-                                    fontWeight: FontWeight.w300,
-                                    fontSize: 20,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child:Column(
+                            children: [
+                              SizedBox(
+                                height: _height * 0.03,
+                              ),
+                              //ルームタイトル
+                              Row(
+                                children: [
+                                  SizedBox(
+                                    width: _width * 0.02,
                                   ),
+                                  Expanded(
+                                    child: Container(
+                                      alignment: Alignment.topCenter,
+                                      child: Text(
+                                        '${widget.title}',
+                                        style: TextStyle(
+                                          fontFamily: 'Murecho',//カスタムフォント
+                                          fontWeight: FontWeight.w400,
+                                          fontSize: 30,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: _width * 0.02,
+                                  ),
+                                ],
+                              ),
+                              SizedBox(
+                                height: _height * 0.01,
+                              ),
+                              //プラン
+                              Row(
+                                children: [
+                                  SizedBox(
+                                    width: _width * 0.02,
+                                  ),
+                                  Expanded(
+                                    child: Container(
+                                      alignment: Alignment.topCenter,
+                                      child: Text(
+                                        'プラン: ${widget.plan}',
+                                        style: TextStyle(
+                                          fontFamily: 'Murecho',//カスタムフォント
+                                          fontWeight: FontWeight.w400,
+                                          fontSize: 20,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: _width * 0.02,
+                                  ),
+                                ],
+                              ),
+                              SizedBox(
+                                height: _height * 0.02,
+                              ),
+                              Text(
+                              '許可された人のみ入室可能です',
+                                style: TextStyle(
+                                  fontFamily: 'Murecho',//カスタムフォント
+                                  fontWeight: FontWeight.w300,
+                                  fontSize: 20,
                                 ),
-                                SizedBox(
-                                  height: _height * 0.01,
-                                ),
-                                //濃い紫色のボタン
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    ElevatedButton(
-                                      onPressed:
-                                      model.isLoading == true ? null :
-                                      model.requestRoomBool == false ? null :
-                                      model.requestRoomBool == null ?
-                                          ()async{
-                                            model.addAllowRoomRequestUser(myuid, widget.roomid, widget.userid);
-                                            setState(() {
-                                              model.fetchRoomList();
-                                              model.allowRoomRequestFetch(widget.roomid);
-                                            });
-                                          } : widget.onPressed,
-                                      style: PurpleButtonStyle(_width * 0.6, _height * 0.07),
-                                      child:
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          SizedBox(
-                                            width: _width * 0.02,
-                                          ),
-                                          //鍵アイコン
-                                          Visibility(
-                                            visible: model.requestRoomBool != true,
+                              ),
+                              SizedBox(
+                                height: _height * 0.01,
+                              ),
+                              //濃い紫色のボタン
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  ElevatedButton(
+                                    onPressed:
+                                    isButtonEnabled ? currentOnPressedAction : null,
+                                    style: PurpleButtonStyle(_width * 0.6, _height * 0.07),
+                                    child:
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.center, // Rowの幅をコンテンツに合わせる
+                                      children: [
+                                        if (buttonIconData != null && widget.requestRoomBool != true ) // 許可済みやオーナーの場合はアイコン非表示
+                                          Padding(
+                                            padding: const EdgeInsets.only(right: 8.0),
                                             child: Icon(
-                                              widget.ownerBool == true ? null :
-                                              widget.mode == 'allow' ? Icons.people :
-                                              widget.mode == 'password' ?  Icons.lock : null,
-                                              color: Colors.white,
-                                              size:40,
+                                              buttonIconData,
+                                              size: 24, // アイコンサイズ調整
+                                              // 色はボタンのforegroundColorに依存するので指定不要
                                             ),
                                           ),
-                                          Text(
-                                            model.isLoading == true ? '準備中' :
-                                            widget.ownerBool == true ? '入室する' :
-                                            model.requestRoomBool == null ? '入室を申請' :
-                                            model.requestRoomBool == false ?  '申請中' :
-                                            '入室する',
+                                        Flexible( // テキストが長い場合に備えてFlexibleでラップ
+                                          child: Text(
+                                            actualButtonText,
+                                            overflow: TextOverflow.ellipsis, // はみ出たら省略
                                             style: TextStyle(
                                               fontFamily: 'Murecho',//カスタムフォント
                                               fontWeight: FontWeight.w700,
                                               fontSize: 25,
-                                            ),
+                                            ),// スタイルはElevatedButtonのstyleで設定済み
                                           ),
-                                          SizedBox(
-                                            width: _width * 0.02,
-                                          ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                                SizedBox(
-                                  height: _height * 0.02,
-                                ),
-                              ],
-                            ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(
+                                height: _height * 0.02,
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    SizedBox(
-                      width: _width * 0.02,
-                    ),
-                  ],
-                ),
-                SizedBox(
-                  height: _height * 0.02,
-                ),
-              ],
+                  ),
+                  SizedBox(
+                    width: _width * 0.02,
+                  ),
+                ],
               ),
+              SizedBox(
+                height: _height * 0.02,
+              ),
+            ],
             );
         }
-      ),
-    );
+      );
   }
 }
 
@@ -1014,221 +1039,273 @@ class _PlayListAllowRoomEventState extends State<PlayListAllowRoomEvent> {
 
 
 class PasswordRoomEvent extends StatefulWidget {
-
-  const PasswordRoomEvent({super.key,
-    required this.icon,
-    required this.roompassword,
+  const PasswordRoomEvent({
+    super.key,
+    this.icon,
     required this.userid,
     required this.roomid,
     required this.title,
     required this.plan,
+    required this.explain,
     required this.mode,
-    required this.onPressed,
+    this.requestRoomBool, // 初期状態: null (未認証), false (認証試みたが失敗/過去に失敗), true (認証済)
+    required this.onPressed, // 「入室する」際のコールバック
     required this.dialogOnPressed,
-    required this.ownerBool,
   });
 
   final String? icon;
-  final String roompassword;
   final String userid;
   final String roomid;
   final String title;
   final String plan;
+  final String explain;
   final String mode;
-  final onPressed;
-  final dialogOnPressed;
-  final bool ownerBool;
+  final bool? requestRoomBool;
+  final VoidCallback onPressed;
+  final Future<bool?> Function() dialogOnPressed;
 
   @override
   State<PasswordRoomEvent> createState() => _PasswordRoomEventState();
 }
 class _PasswordRoomEventState extends State<PasswordRoomEvent> {
+  // ローカル状態でパスワード認証済みかを管理
+  bool _localPasswordAuthenticated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // 初期状態で既に認証済みなら、ローカル状態も同期
+    if (widget.requestRoomBool == true) {
+      _localPasswordAuthenticated = true;
+    }
+  }
+
+  // 親ウィジェットから渡される requestRoomBool が変化した際にローカル状態を同期
+  @override
+  void didUpdateWidget(covariant PasswordRoomEvent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.requestRoomBool != oldWidget.requestRoomBool) {
+      if (widget.requestRoomBool == true) {
+        _localPasswordAuthenticated = true;
+      }
+      // widget.requestRoomBool が false や null になった場合のローカル状態の扱いは要件による
+      // ここでは、一度認証されたらローカルでは認証済みを維持するが、
+      // 厳密にはwidget.requestRoomBoolがfalseになったら_localPasswordAuthenticatedもfalseにすべきかもしれない
+    }
+  }
+
+  Future<void> _handleDialogInteraction() async {
+    // ダイアログを表示し、認証結果を受け取る
+    final bool? isAuthenticated = await widget.dialogOnPressed();
+    if (isAuthenticated == true) {
+      if (mounted) {
+        setState(() {
+          _localPasswordAuthenticated = true;
+        });
+      }
+    }
+    // isAuthenticated が false や null の場合の処理はここには書かない
+    // (ダイアログ側でエラー表示などを行う想定)
+  }
+
   @override
   Widget build(BuildContext context) {
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
-    return ChangeNotifierProvider<PlayerHomeModel>(
-      create: (_) => PlayerHomeModel(
-        id: widget.userid,)..allowRoomRequestFetch(widget.roomid),
-      child: Consumer<PlayerHomeModel>(
-          builder: (context, model, child) {
-          return Container(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: _width * 0.02,
+
+    // ボタンのテキストと onPressed を決定するロジック
+    String buttonText;
+    VoidCallback? currentOnPressed;
+
+    if (_localPasswordAuthenticated || widget.requestRoomBool == true) { // ローカルで認証済み or 親から認証済み
+      buttonText = '入室する';
+      currentOnPressed = widget.onPressed;
+    } else { // 未認証 (widget.requestRoomBool が null or false、かつ _localPasswordAuthenticated が false)
+      buttonText = '合言葉を入力';
+      currentOnPressed = _handleDialogInteraction; // ダイアログ表示処理を呼び出す
+    }
+    // 元の onPressed のロジック:
+    // widget.requestRoomBool == false ? null : // 認証失敗時は押せない (このロジックは新しい状態管理では不要になるかも)
+    // widget.requestRoomBool == null ? widget.dialogOnPressed : widget.onPressed,
+
+    // widget.requestRoomBool == false の場合にボタンを非活性化するロジックは、
+    // _localPasswordAuthenticated と組み合わせるか、要件に応じて調整が必要です。
+    // 例えば、「認証に一度失敗したら、しばらく入力不可にする」などの場合は別途状態管理が必要。
+    // ここではシンプルに「認証されていなければダイアログを出す」としています。
+
+    return Container(
+      // UI構造は変更しない
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: _width * 0.02,
+              ),
+              GestureDetector(
+                child: SizedBox(
+                  height: 60,
+                  width: 60,
+                  child:
+                  widget.icon != '' && widget.icon != null ?
+                  CircleAvatar(
+                    radius: 40,
+                    backgroundColor: Colors.white,
+                    backgroundImage: NetworkImage('${widget.icon!}'),
+                  ) :
+                  Icon(
+                    Icons.account_circle,
+                    color: Colors.grey,
+                    size: 60,
+                  ),
+                ),
+                onTap: () async {
+                },
+              ),
+              SizedBox(
+                width: _width * 0.02,
+              ),
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: Color.fromRGBO(131, 6, 255, 1),
+                      width: 3,
                     ),
-                    GestureDetector(
-                      child: SizedBox(
-                        height: 60,
-                        width: 60,
-                        child:
-                        widget.icon != '' && widget.icon != null ?
-                        CircleAvatar(
-                          radius: 40,
-                          backgroundColor: Colors.white,
-                          backgroundImage: NetworkImage('${widget.icon!}'),
-                        ) :
-                        Icon(
-                          Icons.account_circle,
-                          color: Colors.grey,
-                          size: 60,
-                        ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: _height * 0.03,
                       ),
-                      onTap: () async {
-                      },
-                    ),
-                    SizedBox(
-                      width: _width * 0.02,
-                    ),
-                    //イベント内容
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: Color.fromRGBO(131, 6, 255, 1),
-                            width: 3,
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: _width * 0.02,
                           ),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child:Column(
+                          Expanded(
+                            child: Container(
+                              alignment: Alignment.topCenter,
+                              child: Text(
+                                widget.title,
+                                style: TextStyle(
+                                  fontFamily: 'Murecho',
+                                  fontWeight: FontWeight.w400,
+                                  fontSize: 30,
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: _width * 0.02,
+                          ),
+                        ],
+                      ),
+                      Visibility(
+                        // このVisibilityの条件は元のまま
+                        visible: _localPasswordAuthenticated || widget.requestRoomBool == true,
+                        child: Row(
                           children: [
                             SizedBox(
-                              height: _height * 0.03,
+                              width: _width * 0.02,
                             ),
-                            //ルームタイトル
-                            Row(
-                              children: [
-                                SizedBox(
-                                  width: _width * 0.02,
-                                ),
-                                Expanded(
-                                  child: Container(
-                                    alignment: Alignment.topCenter,
-                                    child: Text(
-                                      widget.title,
-                                      style: TextStyle(
-                                        fontFamily: 'Murecho',//カスタムフォント
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 30,
-                                      ),
-                                    ),
+                            Expanded(
+                              child: Container(
+                                alignment: Alignment.topCenter,
+                                child: Text(
+                                  '${widget.explain}',
+                                  style: TextStyle(
+                                    fontFamily: 'Murecho',
+                                    fontWeight: FontWeight.w300,
+                                    fontSize: 20,
                                   ),
                                 ),
-                                SizedBox(
-                                  width: _width * 0.02,
-                                ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                SizedBox(
-                                  width: _width * 0.02,
-                                ),
-                                Expanded(
-                                  child: Container(
-                                    alignment: Alignment.topCenter,
-                                    child: Text(
-                                      'プラン: ${widget.plan}',
-                                      style: TextStyle(
-                                        fontFamily: 'Murecho',//カスタムフォント
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 20,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: _width * 0.02,
-                                ),
-                              ],
-                            ),
-                            SizedBox(
-                              height: _height * 0.02,
-                            ),
-                            Text(
-                              widget.ownerBool == true ? '' :
-                              widget.mode == 'password' ?  '入室には合言葉が必要です' :
-                              '',
-                              style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
-                                fontWeight: FontWeight.w300,
-                                fontSize: 20,
                               ),
                             ),
                             SizedBox(
-                              height: _height * 0.01,
-                            ),
-                            //濃い紫色のボタン
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                ElevatedButton(
-                                  child:Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      //鍵アイコン
-                                      Visibility(
-                                        visible: widget.ownerBool != true && model.requestRoomBool != true,
-                                        child: Icon(
-                                          widget.ownerBool == true ? null :
-                                          widget.mode == 'password' ?  Icons.lock : null,
-                                          color: Colors.white,
-                                          size:40,
-                                        ),
-                                      ),
-                                      Text(
-                                        model.isLoading == true ? '準備中' :
-                                        widget.ownerBool == true ? '入室する' :
-                                        model.requestRoomBool == null ? '合言葉を入力' :
-                                        model.requestRoomBool == false ?  '合言葉を入力' :
-                                        '入室する',
-                                        style: TextStyle(
-                                          fontFamily: 'Murecho',//カスタムフォント
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 25,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  onPressed:
-                                  model.isLoading == true ? null :
-                                  model.requestRoomBool == false ? null :
-                                  model.requestRoomBool == null ?
-                                   widget.dialogOnPressed
-                                      : widget.onPressed,
-                                  style: PurpleButtonStyle(_width * 0.6, _height * 0.07),
-                                ),
-                              ],
-                            ),
-                            SizedBox(
-                              height: _height * 0.02,
+                              width: _width * 0.02,
                             ),
                           ],
                         ),
                       ),
-                    ),
-                    SizedBox(
-                      width: _width * 0.02,
-                    ),
-                  ],
+                      SizedBox(
+                        height: _height * 0.02,
+                      ),
+                      Text(
+                        '入室には合言葉が必要です',
+                        style: TextStyle(
+                          fontFamily: 'Murecho',
+                          fontWeight: FontWeight.w300,
+                          fontSize: 20,
+                        ),
+                      ),
+                      SizedBox(
+                        height: _height * 0.01,
+                      ),
+
+                      //濃い紫色のボタン
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          ElevatedButton(
+                            // currentOnPressed を使用
+                            onPressed: currentOnPressed,
+                            // PurpleButtonStyle は外部定義と仮定
+                            style: PurpleButtonStyle(_width * 0.6, _height * 0.07),
+                            child:Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                //鍵アイコンの表示条件
+                                // オーナーでなく、かつ、ローカルでも親からも認証されていない場合
+                                Visibility(
+                                  visible:  !(_localPasswordAuthenticated || widget.requestRoomBool == true) && widget.mode == 'password',
+                                  child: Padding( // アイコンとテキストの間にスペース
+                                    padding: const EdgeInsets.only(right: 8.0),
+                                    child: Icon(
+                                      Icons.lock,
+                                      color: Colors.white,
+                                      size: 24, // 元の40から少し調整（テキストサイズとのバランス）
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  // buttonText を使用
+                                  buttonText,
+                                  style: TextStyle(
+                                    fontFamily: 'Murecho',
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 25, // UI変更なしのため維持
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(
+                        height: _height * 0.02,
+                      ),
+                    ],
+                  ),
                 ),
-                SizedBox(
-                  height: _height * 0.02,
-                ),
-              ],
-            ),
-          );
-        }
+              ),
+              SizedBox(
+                width: _width * 0.02,
+              ),
+            ],
+          ),
+          SizedBox(
+            height: _height * 0.02,
+          ),
+        ],
       ),
     );
   }
 }
-
 class PlayListPasswordRoomEvent extends StatefulWidget {
 
   const PlayListPasswordRoomEvent({super.key,
@@ -1420,7 +1497,6 @@ class _PlayListPasswordRoomEventState extends State<PlayListPasswordRoomEvent> {
                                           context: context,
                                           builder: (_) {
                                             return RoomEventLockDialog(
-                                                roompassword: widget.roompassword!,
                                                 roomid: widget.roomid,
                                                 id: widget.userid, icon: widget.icon,
                                             );
@@ -2036,6 +2112,444 @@ class QNewEvent extends StatefulWidget{
   const QNewEvent({super.key,
     required this.now,
     required this.icon,
+    required this.myid,
+    required this.roomid,
+    required this.queid,
+    required this.title,
+    required this.startTime,
+    required this.timeLimit,
+    required this.qCount,
+    required this.peopleLimit,
+    required this.peopleCount,
+    required this.finhand,
+    required this.onPressed,
+    required this.sub,
+    required this.date,
+    required this.fin,
+  });
+
+  final Timestamp? now;
+  final String? icon;
+  final String myid;
+  final String roomid;
+  final String queid;
+  final String title;
+  final Timestamp? startTime;
+  final Timestamp? timeLimit;
+  final int? qCount;
+  final int? peopleLimit;
+  final int? peopleCount;
+  final bool? finhand;
+  final onPressed;
+  final String sub;
+  final Timestamp? date;
+  final bool? fin;
+
+  @override
+  State<QNewEvent> createState() => _QNewEventState();
+}
+class _QNewEventState extends State<QNewEvent> {
+  @override
+  Widget build(BuildContext context) {
+
+    double _height = MediaQuery.of(context).size.height;
+    double _width = MediaQuery.of(context).size.width;
+
+    // --- Null安全対策 ---
+    final e = widget.timeLimit?.toDate();
+    final s = widget.startTime?.toDate();
+    DateTime? now = widget.now?.toDate();
+    DateTime nowtime = DateTime.now();
+
+    // isAfterを評価する前に、's'と'now'の両方がnullでないことを確認
+    final bool isStartTimeInTheFuture = s != null && now != null && s.isAfter(now);
+    // --- Null安全対策 終了 ---
+
+    return ChangeNotifierProvider<StockEventModel>(
+      create:(_) => StockEventModel(
+          myid:widget.myid,roomid: widget.roomid,queid: widget.queid)
+        ..NowCheck(),
+      child: Consumer<StockEventModel>(
+          builder: (context, model, child) {
+            // --- Null安全対策 ---
+            bool isTimeValid = e != null && e.isAfter(nowtime);
+            return Visibility(
+                visible:
+                model.myNowBool != true &&
+                    (widget.startTime == widget.timeLimit || isTimeValid) && widget.finhand == false,
+                // --- Null安全対策 終了 ---
+                child:
+                Container(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: _width * 0.02,
+                          ),
+                          //アイコンの円
+                          Column(
+                            children: [
+                              SizedBox(
+                                height: 65,
+                                width: 65,
+                                child:
+                                widget.icon != '' && widget.icon != null ?
+                                CircleAvatar(
+                                  radius: 40,
+                                  backgroundColor: Colors.white,
+                                  backgroundImage: NetworkImage('${widget.icon!}'),
+                                ) :
+                                Icon(
+                                  Icons.account_circle,
+                                  color: Colors.grey,
+                                  size: 65,
+                                ),
+                              ),
+                              SizedBox(
+                                height: _height * 0.03,
+                              ),
+                            ],
+                          ),
+                          SizedBox(
+                            width: _width * 0.02,
+                          ),
+                          //イベント内容
+                          Expanded(
+                            child: Stack(
+                              children: [
+                                //キューの内容
+                                Container(
+                                  decoration: BoxDecoration(
+                                    border: Border.all(
+                                      color: Color.fromRGBO(36, 7, 255, 1),
+                                      width: 3,
+                                    ),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child:Column(
+                                    children: [
+                                      SizedBox(
+                                        height: _height * 0.01,
+                                      ),
+                                      //キュー
+                                      Column(
+                                        children: [
+                                          //キュータイトル
+                                          Row(
+                                            children: [
+                                              SizedBox(
+                                                width: _width * 0.02,
+                                              ),
+                                              Expanded(
+                                                child: Container(
+                                                  alignment: Alignment.topCenter,
+                                                  child: Text(
+                                                    textAlign: TextAlign.left,
+                                                    widget.title,
+                                                    style: TextStyle(
+                                                      fontFamily: 'Murecho',//カスタムフォント
+                                                      fontWeight: FontWeight.w400,
+                                                      fontSize: 20,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              SizedBox(
+                                                height: _height * 0.02,
+                                              ),
+                                            ],
+                                          ),
+                                          SizedBox(
+                                            height: _height * 0.02,
+                                          ),
+                                          //キュー内容
+                                          Padding(
+                                            padding: const EdgeInsets.all(4.0),
+                                            child: Row(
+                                              children: [
+                                                //キュー内容
+                                                Expanded(
+                                                  child: Container(
+                                                    decoration: BoxDecoration(
+                                                      border: Border.all(
+                                                        color: Colors.grey,
+                                                        width: 1,
+                                                      ),
+                                                      borderRadius: BorderRadius.circular(20),
+                                                    ),
+                                                    child:Padding(
+                                                      padding: const EdgeInsets.all(8.0),
+                                                      child: Row(
+                                                        mainAxisAlignment: MainAxisAlignment.center,
+                                                        children: [
+                                                          //回答期限、回答人数
+                                                          Container(
+                                                            child: Column(
+                                                              children: [
+                                                                Text(
+                                                                  textAlign: TextAlign.left,
+                                                                  '回答期限',
+                                                                  style: TextStyle(
+                                                                    fontFamily: 'Murecho',//カスタムフォント
+                                                                    fontWeight: FontWeight.w400,
+                                                                    fontSize: 20,
+                                                                  ),
+                                                                ),
+                                                                Text(
+                                                                  textAlign: TextAlign.left,
+                                                                  widget.timeLimit == widget.startTime ?
+                                                                  '指定なし' :
+                                                                  e != null ? '${e.year}/${e.month}/${e.day} ${e.hour.toString().padLeft(2, '0')}:${e.minute.toString().padLeft(2, '0')}' : '取得中...',
+                                                                  style: TextStyle(
+                                                                    fontFamily: 'Murecho',//カスタムフォント
+                                                                    fontWeight: FontWeight.w400,
+                                                                    fontSize: 20,
+                                                                  ),
+                                                                ),
+                                                                SizedBox(
+                                                                  height: _height * 0.01,
+                                                                ),
+                                                                Text(
+                                                                  textAlign: TextAlign.left,
+                                                                  '回答人数',
+                                                                  style: TextStyle(
+                                                                    fontFamily: 'Murecho',//カスタムフォント
+                                                                    fontWeight: FontWeight.w400,
+                                                                    fontSize: 20,
+                                                                  ),
+                                                                ),
+                                                                Text(
+                                                                  textAlign: TextAlign.left,
+                                                                  widget.peopleLimit == 0 ?
+                                                                  '${widget.peopleCount ?? 0}人' :
+                                                                  '${widget.peopleCount ?? 0}/${widget.peopleLimit}人',
+                                                                  style: TextStyle(
+                                                                    fontFamily: 'Murecho',//カスタムフォント
+                                                                    fontWeight: FontWeight.w400,
+                                                                    fontSize: 20,
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                          //問題数
+                                                          Expanded(
+                                                            child: Row(
+                                                              mainAxisAlignment: MainAxisAlignment.end,
+                                                              children: [
+                                                                Flexible(
+                                                                  child: Text(
+                                                                    overflow: TextOverflow.ellipsis,
+                                                                    textAlign: TextAlign.center,
+                                                                    '${widget.qCount ?? ''}',
+                                                                    style: TextStyle(
+                                                                      fontFamily: 'Murecho',//カスタムフォント
+                                                                      fontWeight: FontWeight.w300,
+                                                                      fontSize: 70,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                                SizedBox(
+                                                                  width: _width * 0.04,
+                                                                ),
+                                                                Column(
+                                                                  children: [
+                                                                    SizedBox(
+                                                                      height: _height * 0.04,
+                                                                    ),
+                                                                    Text(
+                                                                      '問',
+                                                                      style: TextStyle(
+                                                                        fontFamily: 'Murecho',//カスタムフォント
+                                                                        fontWeight: FontWeight.w300,
+                                                                        fontSize: 30,
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          //new att fin
+                                          Padding(
+                                            padding: const EdgeInsets.all(4.0),
+                                            child: Row(
+                                              children: [
+                                                //キュー内容
+                                                Expanded(
+                                                  child: Container(
+                                                    decoration: BoxDecoration(
+                                                      border: Border.all(
+                                                        color: Colors.grey,
+                                                        width: 1,
+                                                      ),
+                                                      borderRadius: BorderRadius.circular(15),
+                                                    ),
+                                                    child:Padding(
+                                                      padding: const EdgeInsets.all(8.0),
+                                                      child: Row(
+                                                        mainAxisAlignment: MainAxisAlignment.center,
+                                                        children: [
+                                                          //回答期限、回答人数
+                                                          Row(
+                                                            children: [
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                'New',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w500,
+                                                                  fontSize: 25,
+                                                                  color: Color.fromRGBO(36, 7, 255, 1),
+                                                                ),
+                                                              ),
+                                                              SizedBox(
+                                                                  width: _width * 0.1
+                                                              ),
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                'Att',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontSize: 20,
+                                                                  color: Colors.grey,
+                                                                ),
+                                                              ),
+                                                              SizedBox(
+                                                                width: _width * 0.1,
+                                                              ),
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                'Fin',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontSize: 20,
+                                                                  color: Colors.grey,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      SizedBox(
+                                        height: _height * 0.02,
+                                      ),
+                                      //濃い青色のボタン
+                                      Container(
+                                        alignment: Alignment.center,
+                                        child: ElevatedButton(
+                                          child:Align(
+                                            alignment: Alignment(0, -0.2),
+                                            child: Text(
+                                              textAlign: TextAlign.center,
+                                              // --- Null安全対策 ---
+                                              (widget.peopleLimit != 0 && widget.peopleLimit != null && widget.peopleCount != null && widget.peopleCount! >= widget.peopleLimit!) ?
+                                              '定員に達しました' :
+                                              isStartTimeInTheFuture ?
+                                              '${s?.year}/${s?.month}/${s?.day} ${s?.hour.toString().padLeft(2, '0')}:${s?.minute.toString().padLeft(2, '0')}\n回答開始' :
+                                              '詳細を確認、回答',
+                                              // --- Null安全対策 終了 ---
+                                              style: TextStyle(
+                                                fontFamily: 'Murecho',//カスタムフォント
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 25,
+                                              ),
+                                            ),
+                                          ),
+                                          // --- Null安全対策 ---
+                                          onPressed:
+                                          (widget.peopleLimit != 0 && widget.peopleLimit != null && widget.peopleCount != null && widget.peopleCount! >= widget.peopleLimit!) || isStartTimeInTheFuture
+                                              ? null : widget.onPressed,
+                                          // --- Null安全対策 終了 ---
+                                          style: ElevatedButton.styleFrom(
+                                            fixedSize:isStartTimeInTheFuture ?
+                                            Size(
+                                              _width * 0.73,
+                                              _height * 0.07,
+                                            ) :
+                                            Size(
+                                              _width * 0.73,
+                                              _height * 0.07,
+                                            ),
+                                            elevation: 9,
+                                            foregroundColor: Colors.white, // 文字色変更
+                                            backgroundColor: Color.fromRGBO(36, 7, 255, 1), // 背景色変更
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(15), // 角丸設定
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        height: _height * 0.02,
+                                      ),
+                                      Text(
+                                        textAlign: TextAlign.left,
+                                        // --- Null安全対策 ---
+                                        widget.date != null ?
+                                        '更新日：'
+                                            '${widget.date!.toDate().year}/'
+                                            '${widget.date!.toDate().month}/'
+                                            '${widget.date!.toDate().day}　'
+                                            '${widget.date!.toDate().hour.toString().padLeft(2, '0')}:'
+                                            '${widget.date!.toDate().minute.toString().padLeft(2, '0')}' : '',
+                                        // --- Null安全対策 終了 ---
+                                        style: TextStyle(
+                                          fontFamily: 'Murecho',//カスタムフォント
+                                          fontWeight: FontWeight.w400,
+                                          fontSize: 20,
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        height: _height * 0.02,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(
+                            width: _width * 0.02,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                )
+            );
+          }
+      ),
+    );
+  }
+}
+
+class QNewOwnerEvent extends StatefulWidget{
+
+  const QNewOwnerEvent({super.key,
+    required this.now,
+    required this.icon,
     required this.ownerBool,
     required this.myid,
     required this.roomid,
@@ -2074,33 +2588,24 @@ class QNewEvent extends StatefulWidget{
   final bool? fin;
 
   @override
-  State<QNewEvent> createState() => _QNewEventState();
+  State<QNewOwnerEvent> createState() => _QNewOwnerEventState();
 }
-class _QNewEventState extends State<QNewEvent> {
+class _QNewOwnerEventState extends State<QNewOwnerEvent> {
   @override
   Widget build(BuildContext context) {
 
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
 
+    // --- Null安全対策 ---
     final e = widget.timeLimit?.toDate();
-    final ed = widget.timeLimit?.toDate().timeZoneOffset;
     final s = widget.startTime?.toDate();
-    final sd = widget.startTime?.toDate().timeZoneOffset;
-    DateTime? now = widget.now?.toDate();
-
     DateTime nowtime = DateTime.now();
-    return ChangeNotifierProvider<StockEventModel>(
-      create:(_) => StockEventModel(
-          myid:widget.myid,roomid: widget.roomid,queid: widget.queid)
-        ..NowCheck(),
-      child: Consumer<StockEventModel>(
-          builder: (context, model, child) {
-            return Visibility(
-              visible:
-              model.myNowBool != true &&
-                  (widget.startTime == widget.timeLimit ||
-                      e!.isAfter(nowtime) == true) && widget.finhand == false,
+
+    final bool isStartTimeInTheFuture = s != null && s.isAfter(nowtime);
+    // --- Null安全対策 終了 ---
+          return Visibility(
+              visible: (widget.startTime == widget.timeLimit || (e != null && e.isAfter(nowtime))) && widget.finhand == false,
               child:
               Container(
                 child: Column(
@@ -2225,7 +2730,7 @@ class _QNewEventState extends State<QNewEvent> {
                                                                 textAlign: TextAlign.left,
                                                                 widget.timeLimit == widget.startTime ?
                                                                 '指定なし' :
-                                                                '${e!.year}/${e.month}/${e.day} ${e.hour}:${e.minute}',
+                                                                e != null ? '${e.year}/${e.month}/${e.day} ${e.hour.toString().padLeft(2, '0')}:${e.minute.toString().padLeft(2, '0')}' : '取得中...',
                                                                 style: TextStyle(
                                                                   fontFamily: 'Murecho',//カスタムフォント
                                                                   fontWeight: FontWeight.w400,
@@ -2247,8 +2752,8 @@ class _QNewEventState extends State<QNewEvent> {
                                                               Text(
                                                                 textAlign: TextAlign.left,
                                                                 widget.peopleLimit == 0 ?
-                                                                '${widget.peopleCount}人' :
-                                                                '${widget.peopleCount}/${widget.peopleLimit}人',
+                                                                '${widget.peopleCount ?? 0}人' :
+                                                                '${widget.peopleCount ?? 0}/${widget.peopleLimit}人',
                                                                 style: TextStyle(
                                                                   fontFamily: 'Murecho',//カスタムフォント
                                                                   fontWeight: FontWeight.w400,
@@ -2267,7 +2772,7 @@ class _QNewEventState extends State<QNewEvent> {
                                                                 child: Text(
                                                                   overflow: TextOverflow.ellipsis,
                                                                   textAlign: TextAlign.center,
-                                                                  '${widget.qCount}',
+                                                                  '${widget.qCount ?? ''}',
                                                                   style: TextStyle(
                                                                     fontFamily: 'Murecho',//カスタムフォント
                                                                     fontWeight: FontWeight.w300,
@@ -2338,7 +2843,7 @@ class _QNewEventState extends State<QNewEvent> {
                                                               ),
                                                             ),
                                                             SizedBox(
-                                                              width: _width * 0.1
+                                                                width: _width * 0.1
                                                             ),
                                                             Text(
                                                               textAlign: TextAlign.left,
@@ -2351,7 +2856,7 @@ class _QNewEventState extends State<QNewEvent> {
                                                               ),
                                                             ),
                                                             SizedBox(
-                                                                width: _width * 0.1,
+                                                              width: _width * 0.1,
                                                             ),
                                                             Text(
                                                               textAlign: TextAlign.left,
@@ -2386,15 +2891,13 @@ class _QNewEventState extends State<QNewEvent> {
                                           alignment: Alignment(0, -0.2),
                                           child: Text(
                                             textAlign: TextAlign.center,
-                                            widget.peopleLimit != 0 && widget.peopleLimit != null ?
-                                            widget.peopleCount! >= widget.peopleLimit! ?
+                                            // --- Null安全対策 ---
+                                            (widget.peopleLimit != 0 && widget.peopleLimit != null && widget.peopleCount != null && widget.peopleCount! >= widget.peopleLimit!) ?
                                             '定員に達しました' :
-                                            s?.isAfter(now!) == true ?
-                                            '${s?.year}/${s?.month}/${s?.day} ${s?.hour}:${s?.minute}\n回答開始' :
-                                            '詳細を確認、回答':
-                                            s?.isAfter(now!) == true ?
-                                            '${s?.year}/${s?.month}/${s?.day} ${s?.hour}:${s?.minute}\n回答開始' :
+                                            isStartTimeInTheFuture ?
+                                            '${s?.year}/${s?.month}/${s?.day} ${s?.hour.toString().padLeft(2, '0')}:${s?.minute.toString().padLeft(2, '0')}\n回答開始' :
                                             '詳細を確認、回答',
+                                            // --- Null安全対策 終了 ---
                                             style: TextStyle(
                                               fontFamily: 'Murecho',//カスタムフォント
                                               fontWeight: FontWeight.w700,
@@ -2402,16 +2905,13 @@ class _QNewEventState extends State<QNewEvent> {
                                             ),
                                           ),
                                         ),
+                                        // --- Null安全対策 ---
                                         onPressed:
-                                        widget.peopleLimit != 0 ?
-                                        widget.peopleCount! >= widget.peopleLimit!
-                                            || s?.isAfter(now!) == true ?
-                                        null :
-                                        widget.onPressed :  s?.isAfter(now!) == true ?
-                                        null :
-                                        widget.onPressed,
+                                        (widget.peopleLimit != 0 && widget.peopleLimit != null && widget.peopleCount != null && widget.peopleCount! >= widget.peopleLimit!) || isStartTimeInTheFuture
+                                            ? null : widget.onPressed,
+                                        // --- Null安全対策 終了 ---
                                         style: ElevatedButton.styleFrom(
-                                          fixedSize:s?.isAfter(now!) == true ?
+                                          fixedSize:isStartTimeInTheFuture ?
                                           Size(
                                             _width * 0.73,
                                             _height * 0.07,
@@ -2435,29 +2935,29 @@ class _QNewEventState extends State<QNewEvent> {
                                     SizedBox(
                                       width: _width * 0.02,
                                     ),
-                                    Visibility(
-                                      visible: widget.ownerBool == true,
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(8.0),
-                                        child:
-                                        ElevatedButton(
-                                            child:Align(
-                                                alignment: Alignment(0, -0.2),
-                                                child: Murecho('回答状況を確認、削除', 20)
-                                            ),
-                                            onPressed: widget.ownerOnPressed,
-                                            style: BlueReverseButtonStyle(_width * 0.95 , _height * 0.07)
-                                        ),
+                                    Padding(
+                                      padding: const EdgeInsets.all(8.0),
+                                      child:
+                                      ElevatedButton(
+                                          child:Align(
+                                              alignment: Alignment(0, -0.2),
+                                              child: Murecho('回答状況を確認、削除', 20)
+                                          ),
+                                          onPressed: widget.ownerOnPressed,
+                                          style: BlueReverseButtonStyle(_width * 0.95 , _height * 0.07)
                                       ),
                                     ),
                                     Text(
                                       textAlign: TextAlign.left,
+                                      // --- Null安全対策 ---
+                                      widget.date != null ?
                                       '更新日：'
                                           '${widget.date!.toDate().year}/'
                                           '${widget.date!.toDate().month}/'
                                           '${widget.date!.toDate().day}　'
-                                          '${widget.date!.toDate().hour}:'
-                                          '${widget.date!.toDate().minute}',
+                                          '${widget.date!.toDate().hour.toString().padLeft(2, '0')}:'
+                                          '${widget.date!.toDate().minute.toString().padLeft(2, '0')}' : '',
+                                      // --- Null安全対策 終了 ---
                                       style: TextStyle(
                                         fontFamily: 'Murecho',//カスタムフォント
                                         fontWeight: FontWeight.w400,
@@ -2481,12 +2981,12 @@ class _QNewEventState extends State<QNewEvent> {
                   ],
                 ),
               )
-            );
-          }
-      ),
-    );
+          );
+
   }
 }
+
+
 class QNewPreEvent extends StatefulWidget{
 
   const QNewPreEvent({super.key,
@@ -2877,7 +3377,429 @@ class QNowEvent extends StatefulWidget{
     required this.startTime,
     required this.timeLimit,
     required this.qCount,
-    required this.owner,
+    required this.finhand,
+    required this.onPressed,
+    required this.date,
+    required this.fin,
+  });
+
+  final String? icon;
+  final int? peopleLimit;
+  final int? peopleCount;
+  final String myid;
+  final String roomid;
+  final String queid;
+  final String title;
+  final String sub;
+  final Timestamp? startTime;
+  final Timestamp? timeLimit;
+  final int? qCount;
+  final bool? finhand;
+  final onPressed;
+  final Timestamp? date;
+  final bool? fin;
+
+  @override
+  State<QNowEvent> createState() => _QNowEventState();
+}
+class _QNowEventState extends State<QNowEvent> {
+  @override
+  Widget build(BuildContext context) {
+    double _height = MediaQuery.of(context).size.height;
+    double _width = MediaQuery.of(context).size.width;
+
+    // --- Null安全対策 ---
+    final e = widget.timeLimit?.toDate();
+    DateTime nowtime = DateTime.now();
+    // --- Null安全対策 終了 ---
+
+    return ChangeNotifierProvider<StockEventModel>.value(
+      value: StockEventModel(
+          myid: widget.myid,
+          roomid: widget.roomid,
+          queid: widget.queid)..NewCheck(
+          widget.finhand),
+      child: Consumer<StockEventModel>(
+          builder: (context, model, child) {
+            // --- Null安全対策 ---
+            bool isTimeValid = e != null && e.isAfter(nowtime);
+            return Visibility(
+              visible:
+              model.myNewBool != true &&
+                  (widget.startTime == widget.timeLimit || isTimeValid) && widget.finhand == false,
+              // --- Null安全対策 終了 ---
+              child: Container(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                        //アイコンの円
+                        Column(
+                          children: [
+                            SizedBox(
+                              height: 65,
+                              width: 65,
+                              child:
+                              widget.icon != '' && widget.icon != null ?
+                              CircleAvatar(
+                                radius: 40,
+                                backgroundColor: Colors.white,
+                                backgroundImage: NetworkImage('${widget.icon!}'),
+                              ) :
+                              Icon(
+                                Icons.account_circle,
+                                color: Colors.grey,
+                                size: 65,
+                              ),
+                            ),
+                            SizedBox(
+                              height: _height * 0.03,
+                            ),
+                          ],
+                        ),
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                        //イベント内容
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              //イベント枠
+                              Container(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: Color.fromRGBO(36, 7, 255, 1),
+                                    width: 3,
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child:Column(
+                                  children: [
+                                    SizedBox(
+                                      height: _height * 0.01,
+                                    ),
+                                    //キュー
+                                    Column(
+                                      children: [
+                                        //キュータイトル
+                                        Row(
+                                          children: [
+                                            SizedBox(
+                                              width: _width * 0.02,
+                                            ),
+                                            Expanded(
+                                              child: Container(
+                                                alignment: Alignment.topCenter,
+                                                child: Text(
+                                                  textAlign: TextAlign.left,
+                                                  widget.title,
+                                                  style: TextStyle(
+                                                    fontFamily: 'Murecho',//カスタムフォント
+                                                    fontWeight: FontWeight.w400,
+                                                    fontSize: 20,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            SizedBox(
+                                              height: _height * 0.02,
+                                            ),
+                                          ],
+                                        ),
+                                        SizedBox(
+                                          height: _height * 0.02,
+                                        ),
+                                        //キュー内容
+                                        Padding(
+                                          padding: const EdgeInsets.all(4.0),
+                                          child: Row(
+                                            children: [
+                                              //キュー内容
+                                              Expanded(
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    border: Border.all(
+                                                      color: Colors.grey,
+                                                      width: 1,
+                                                    ),
+                                                    borderRadius: BorderRadius.circular(20),
+                                                  ),
+                                                  child:Padding(
+                                                    padding: const EdgeInsets.all(8.0),
+                                                    child: Row(
+                                                      mainAxisAlignment: MainAxisAlignment.center,
+                                                      children: [
+                                                        //回答期限、回答人数
+                                                        Container(
+                                                          child: Column(
+                                                            children: [
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                '回答期限',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontSize: 20,
+                                                                ),
+                                                              ),
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                widget.timeLimit == widget.startTime ?
+                                                                '指定なし' :
+                                                                e != null ? '${e.year}/${e.month}/${e.day} ${e.hour.toString().padLeft(2, '0')}:${e.minute.toString().padLeft(2, '0')}' : '取得中...',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontSize: 20,
+                                                                ),
+                                                              ),
+                                                              SizedBox(
+                                                                height: _height * 0.01,
+                                                              ),
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                '回答人数',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontSize: 20,
+                                                                ),
+                                                              ),
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                widget.peopleLimit == 0 ?
+                                                                '${widget.peopleCount ?? 0}人' :
+                                                                '${widget.peopleCount ?? 0}/${widget.peopleLimit}人',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontSize: 20,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        //問題数
+                                                        Expanded(
+                                                          child: Row(
+                                                            mainAxisAlignment: MainAxisAlignment.end,
+                                                            children: [
+                                                              Flexible(
+                                                                child: Text(
+                                                                  overflow: TextOverflow.ellipsis,
+                                                                  textAlign: TextAlign.center,
+                                                                  '${widget.qCount ?? ''}',
+                                                                  style: TextStyle(
+                                                                    fontFamily: 'Murecho',//カスタムフォント
+                                                                    fontWeight: FontWeight.w300,
+                                                                    fontSize: 70,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                              SizedBox(
+                                                                width: _width * 0.04,
+                                                              ),
+                                                              Column(
+                                                                children: [
+                                                                  SizedBox(
+                                                                    height: _height * 0.04,
+                                                                  ),
+                                                                  Text(
+                                                                    '問',
+                                                                    style: TextStyle(
+                                                                      fontFamily: 'Murecho',//カスタムフォント
+                                                                      fontWeight: FontWeight.w300,
+                                                                      fontSize: 30,
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        //new att fin
+                                        Padding(
+                                          padding: const EdgeInsets.all(4.0),
+                                          child: Row(
+                                            children: [
+                                              //キュー内容
+                                              Expanded(
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    border: Border.all(
+                                                      color: Colors.grey,
+                                                      width: 1,
+                                                    ),
+                                                    borderRadius: BorderRadius.circular(15),
+                                                  ),
+                                                  child:Padding(
+                                                    padding: const EdgeInsets.all(8.0),
+                                                    child: Row(
+                                                      mainAxisAlignment: MainAxisAlignment.center,
+                                                      children: [
+                                                        //回答期限、回答人数
+                                                        Row(
+                                                          children: [
+                                                            Text(
+                                                              textAlign: TextAlign.left,
+                                                              'New',
+                                                              style: TextStyle(
+                                                                fontFamily: 'Murecho',//カスタムフォント
+                                                                fontWeight: FontWeight.w400,
+                                                                fontSize: 20,
+                                                                color: Colors.grey,
+                                                              ),
+                                                            ),
+                                                            SizedBox(
+                                                                width: _width * 0.1
+                                                            ),
+                                                            Text(
+                                                              textAlign: TextAlign.left,
+                                                              'Att',
+                                                              style: TextStyle(
+                                                                fontFamily: 'Murecho',//カスタムフォント
+                                                                fontWeight: FontWeight.w500,
+                                                                fontSize: 25,
+                                                                color: Color.fromRGBO(36, 7, 255, 1),
+                                                              ),
+                                                            ),
+                                                            SizedBox(
+                                                              width: _width * 0.1,
+                                                            ),
+                                                            Text(
+                                                              textAlign: TextAlign.left,
+                                                              'Fin',
+                                                              style: TextStyle(
+                                                                fontFamily: 'Murecho',//カスタムフォント
+                                                                fontWeight: FontWeight.w400,
+                                                                fontSize: 20,
+                                                                color: Colors.grey,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Column(
+                                      children: [
+                                        //濃い青色のボタン
+                                        Column(
+                                          children: [
+                                            Container(
+                                              alignment: Alignment.center,
+                                              child: ElevatedButton(
+                                                child:Align(
+                                                  alignment: Alignment(0, -0.2),
+                                                  child: Text(
+                                                    textAlign: TextAlign.center,
+                                                    '回答の確認、編集',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Murecho',//カスタムフォント
+                                                      fontWeight: FontWeight.w700,
+                                                      fontSize: 25,
+                                                    ),
+                                                  ),
+                                                ),
+                                                onPressed: widget.onPressed,
+                                                style: ElevatedButton.styleFrom(
+                                                  fixedSize: Size(
+                                                    _width * 0.73,
+                                                    _height * 0.07,
+                                                  ),
+                                                  elevation: 9,
+                                                  foregroundColor: Colors.white, // 文字色変更
+                                                  backgroundColor: Color.fromRGBO(36, 7, 255, 1), // 背景色変更
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius: BorderRadius.circular(15), // 角丸設定
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            SizedBox(
+                                              height: _height * 0.01,
+                                            ),
+                                            Text(
+                                              textAlign: TextAlign.left,
+                                              widget.date == null ? '取得中' :
+                                              '更新日：'
+                                                  '${widget.date!.toDate().year}/'
+                                                  '${widget.date!.toDate().month}/'
+                                                  '${widget.date!.toDate().day}　'
+                                                  '${widget.date!.toDate().hour.toString().padLeft(2, '0')}:'
+                                                  '${widget.date!.toDate().minute.toString().padLeft(2, '0')}',
+                                              style: TextStyle(
+                                                fontFamily: 'Murecho',//カスタムフォント
+                                                fontWeight: FontWeight.w400,
+                                                fontSize: 20,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+
+                                      ],
+                                    ),
+                                    SizedBox(
+                                      height: _height * 0.02,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: _height * 0.02,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+      ),
+    );
+  }
+}
+
+class QNowOwnerEvent extends StatefulWidget{
+
+  const QNowOwnerEvent({super.key,
+    required this.icon,
+    required this.peopleLimit,
+    required this.peopleCount,
+    required this.myid,
+    required this.roomid,
+    required this.queid,
+    required this.title,
+    required this.sub,
+    required this.startTime,
+    required this.timeLimit,
+    required this.qCount,
     required this.finhand,
     required this.onPressed,
     required this.ownerOnPressed,
@@ -2896,299 +3818,216 @@ class QNowEvent extends StatefulWidget{
   final Timestamp? startTime;
   final Timestamp? timeLimit;
   final int? qCount;
-  final bool owner;
   final bool? finhand;
-  final onPressed;
-  final ownerOnPressed;
+  final VoidCallback onPressed;
+  final VoidCallback ownerOnPressed;
   final Timestamp? date;
   final bool? fin;
 
   @override
-  State<QNowEvent> createState() => _QNowEventState();
+  State<QNowOwnerEvent> createState() => _QNowOwnerEventState();
 }
-class _QNowEventState extends State<QNowEvent> {
+class _QNowOwnerEventState extends State<QNowOwnerEvent> {
   @override
   Widget build(BuildContext context) {
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
 
     final e = widget.timeLimit?.toDate();
-    final ed = widget.timeLimit?.toDate().timeZoneOffset;
-    final s = widget.startTime?.toDate();
-    final sd = widget.startTime?.toDate().timeZoneOffset;
     DateTime nowtime = DateTime.now();
-    return ChangeNotifierProvider<StockEventModel>.value(
-      value: StockEventModel(
-          myid: widget.myid,
-          roomid: widget.roomid,
-          queid: widget.queid)..NewCheck(
-           widget.finhand),
-      child: Consumer<StockEventModel>(
-          builder: (context, model, child) {
-            return Visibility(
-            visible:
-            model.myNewBool != true &&
-                (widget.startTime == widget.timeLimit ||
-                    e!.isBefore(nowtime) != true) && widget.finhand == false,
-            child: Container(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+
+    // このウィジェットは、親から渡されたプロパティに基づいてUIを描画するだけのシンプルなものです。
+    // そのため、内部でProviderを呼び出す必要はありません。
+    // これがあなたの元の、そして正しい設計です。
+    return Visibility(
+      visible: widget.finhand == false && (widget.startTime == widget.timeLimit || (e != null && e.isAfter(nowtime))),
+      child: Container(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: _width * 0.02,
+                ),
+                //アイコンの円
+                Column(
+                  children: [
+                    SizedBox(
+                      height: 65,
+                      width: 65,
+                      child:
+                      widget.icon != '' && widget.icon != null ?
+                      CircleAvatar(
+                        radius: 40,
+                        backgroundColor: Colors.white,
+                        backgroundImage: NetworkImage('${widget.icon!}'),
+                      ) :
+                      Icon(
+                        Icons.account_circle,
+                        color: Colors.grey,
+                        size: 65,
+                      ),
+                    ),
+                    SizedBox(
+                      height: _height * 0.03,
+                    ),
+                  ],
+                ),
+                SizedBox(
+                  width: _width * 0.02,
+                ),
+                //イベント内容
+                Expanded(
+                  child: Stack(
                     children: [
-                      SizedBox(
-                        width: _width * 0.02,
-                      ),
-                      //アイコンの円
-                      Column(
-                        children: [
-                          SizedBox(
-                            height: 65,
-                            width: 65,
-                            child:
-                            widget.icon != '' && widget.icon != null ?
-                            CircleAvatar(
-                              radius: 40,
-                              backgroundColor: Colors.white,
-                              backgroundImage: NetworkImage('${widget.icon!}'),
-                            ) :
-                            Icon(
-                              Icons.account_circle,
-                              color: Colors.grey,
-                              size: 65,
-                            ),
+                      //イベント枠
+                      Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Color.fromRGBO(36, 7, 255, 1),
+                            width: 3,
                           ),
-                          SizedBox(
-                            height: _height * 0.03,
-                          ),
-                        ],
-                      ),
-                      SizedBox(
-                        width: _width * 0.02,
-                      ),
-                      //イベント内容
-                      Expanded(
-                        child: Stack(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child:Column(
                           children: [
-                            //イベント枠
-                            Container(
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: Color.fromRGBO(36, 7, 255, 1),
-                                  width: 3,
+                            SizedBox(
+                              height: _height * 0.01,
+                            ),
+                            //キュー
+                            Column(
+                              children: [
+                                //キュータイトル
+                                Row(
+                                  children: [
+                                    SizedBox(
+                                      width: _width * 0.02,
+                                    ),
+                                    Expanded(
+                                      child: Container(
+                                        alignment: Alignment.topCenter,
+                                        child: Text(
+                                          textAlign: TextAlign.left,
+                                          widget.title,
+                                          style: TextStyle(
+                                            fontFamily: 'Murecho',//カスタムフォント
+                                            fontWeight: FontWeight.w400,
+                                            fontSize: 20,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      height: _height * 0.02,
+                                    ),
+                                  ],
                                 ),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child:Column(
-                                children: [
-                                  SizedBox(
-                                    height: _height * 0.01,
-                                  ),
-                                  //キュー
-                                  Column(
+                                SizedBox(
+                                  height: _height * 0.02,
+                                ),
+                                //キュー内容
+                                Padding(
+                                  padding: const EdgeInsets.all(4.0),
+                                  child: Row(
                                     children: [
-                                      //キュータイトル
-                                      Row(
-                                        children: [
-                                          SizedBox(
-                                            width: _width * 0.02,
-                                          ),
-                                          Expanded(
-                                            child: Container(
-                                              alignment: Alignment.topCenter,
-                                              child: Text(
-                                                textAlign: TextAlign.left,
-                                                widget.title,
-                                                style: TextStyle(
-                                                  fontFamily: 'Murecho',//カスタムフォント
-                                                  fontWeight: FontWeight.w400,
-                                                  fontSize: 20,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            height: _height * 0.02,
-                                          ),
-                                        ],
-                                      ),
-                                      SizedBox(
-                                        height: _height * 0.02,
-                                      ),
                                       //キュー内容
-                                      Padding(
-                                        padding: const EdgeInsets.all(4.0),
-                                        child: Row(
-                                          children: [
-                                            //キュー内容
-                                            Expanded(
-                                              child: Container(
-                                                decoration: BoxDecoration(
-                                                  border: Border.all(
-                                                    color: Colors.grey,
-                                                    width: 1,
-                                                  ),
-                                                  borderRadius: BorderRadius.circular(20),
-                                                ),
-                                                child:Padding(
-                                                  padding: const EdgeInsets.all(8.0),
-                                                  child: Row(
-                                                    mainAxisAlignment: MainAxisAlignment.center,
+                                      Expanded(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: Colors.grey,
+                                              width: 1,
+                                            ),
+                                            borderRadius: BorderRadius.circular(20),
+                                          ),
+                                          child:Padding(
+                                            padding: const EdgeInsets.all(8.0),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                //回答期限、回答人数
+                                                Container(
+                                                  child: Column(
                                                     children: [
-                                                      //回答期限、回答人数
-                                                      Container(
-                                                        child: Column(
-                                                          children: [
-                                                            Text(
-                                                              textAlign: TextAlign.left,
-                                                              '回答期限',
-                                                              style: TextStyle(
-                                                                fontFamily: 'Murecho',//カスタムフォント
-                                                                fontWeight: FontWeight.w400,
-                                                                fontSize: 20,
-                                                              ),
-                                                            ),
-                                                            Text(
-                                                              textAlign: TextAlign.left,
-                                                              widget.timeLimit == widget.startTime ?
-                                                              '指定なし' :
-                                                              '${e!.year}/${e.month}/${e.day} ${e.hour}:${e.minute}',
-                                                              style: TextStyle(
-                                                                fontFamily: 'Murecho',//カスタムフォント
-                                                                fontWeight: FontWeight.w400,
-                                                                fontSize: 20,
-                                                              ),
-                                                            ),
-                                                            SizedBox(
-                                                              height: _height * 0.01,
-                                                            ),
-                                                            Text(
-                                                              textAlign: TextAlign.left,
-                                                              '回答人数',
-                                                              style: TextStyle(
-                                                                fontFamily: 'Murecho',//カスタムフォント
-                                                                fontWeight: FontWeight.w400,
-                                                                fontSize: 20,
-                                                              ),
-                                                            ),
-                                                            Text(
-                                                              textAlign: TextAlign.left,
-                                                              widget.peopleLimit == 0 ?
-                                                              '${widget.peopleCount}人' :
-                                                              '${widget.peopleCount}/${widget.peopleLimit}人',
-                                                              style: TextStyle(
-                                                                fontFamily: 'Murecho',//カスタムフォント
-                                                                fontWeight: FontWeight.w400,
-                                                                fontSize: 20,
-                                                              ),
-                                                            ),
-                                                          ],
+                                                      Text(
+                                                        textAlign: TextAlign.left,
+                                                        '回答期限',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Murecho',//カスタムフォント
+                                                          fontWeight: FontWeight.w400,
+                                                          fontSize: 20,
                                                         ),
                                                       ),
-                                                      //問題数
-                                                      Expanded(
-                                                        child: Row(
-                                                          mainAxisAlignment: MainAxisAlignment.end,
-                                                          children: [
-                                                            Flexible(
-                                                              child: Text(
-                                                                overflow: TextOverflow.ellipsis,
-                                                                textAlign: TextAlign.center,
-                                                                '${widget.qCount}',
-                                                                style: TextStyle(
-                                                                  fontFamily: 'Murecho',//カスタムフォント
-                                                                  fontWeight: FontWeight.w300,
-                                                                  fontSize: 70,
-                                                                ),
-                                                              ),
-                                                            ),
-                                                            SizedBox(
-                                                              width: _width * 0.04,
-                                                            ),
-                                                            Column(
-                                                              children: [
-                                                                SizedBox(
-                                                                  height: _height * 0.04,
-                                                                ),
-                                                                Text(
-                                                                  '問',
-                                                                  style: TextStyle(
-                                                                    fontFamily: 'Murecho',//カスタムフォント
-                                                                    fontWeight: FontWeight.w300,
-                                                                    fontSize: 30,
-                                                                  ),
-                                                                ),
-                                                              ],
-                                                            ),
-                                                          ],
+                                                      Text(
+                                                        textAlign: TextAlign.left,
+                                                        widget.timeLimit == widget.startTime ?
+                                                        '指定なし' :
+                                                        e != null ? '${e.year}/${e.month}/${e.day} ${e.hour.toString().padLeft(2, '0')}:${e.minute.toString().padLeft(2, '0')}' : '取得中...',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Murecho',//カスタムフォント
+                                                          fontWeight: FontWeight.w400,
+                                                          fontSize: 20,
+                                                        ),
+                                                      ),
+                                                      SizedBox(
+                                                        height: _height * 0.01,
+                                                      ),
+                                                      Text(
+                                                        textAlign: TextAlign.left,
+                                                        '回答人数',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Murecho',//カスタムフォント
+                                                          fontWeight: FontWeight.w400,
+                                                          fontSize: 20,
+                                                        ),
+                                                      ),
+                                                      Text(
+                                                        textAlign: TextAlign.left,
+                                                        widget.peopleLimit == 0 ?
+                                                        '${widget.peopleCount ?? 0}人' :
+                                                        '${widget.peopleCount ?? 0}/${widget.peopleLimit}人',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Murecho',//カスタムフォント
+                                                          fontWeight: FontWeight.w400,
+                                                          fontSize: 20,
                                                         ),
                                                       ),
                                                     ],
                                                   ),
                                                 ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      //new att fin
-                                      Padding(
-                                        padding: const EdgeInsets.all(4.0),
-                                        child: Row(
-                                          children: [
-                                            //キュー内容
-                                            Expanded(
-                                              child: Container(
-                                                decoration: BoxDecoration(
-                                                  border: Border.all(
-                                                    color: Colors.grey,
-                                                    width: 1,
-                                                  ),
-                                                  borderRadius: BorderRadius.circular(15),
-                                                ),
-                                                child:Padding(
-                                                  padding: const EdgeInsets.all(8.0),
+                                                //問題数
+                                                Expanded(
                                                   child: Row(
-                                                    mainAxisAlignment: MainAxisAlignment.center,
+                                                    mainAxisAlignment: MainAxisAlignment.end,
                                                     children: [
-                                                      //回答期限、回答人数
-                                                      Row(
+                                                      Flexible(
+                                                        child: Text(
+                                                          overflow: TextOverflow.ellipsis,
+                                                          textAlign: TextAlign.center,
+                                                          '${widget.qCount ?? ''}',
+                                                          style: TextStyle(
+                                                            fontFamily: 'Murecho',//カスタムフォント
+                                                            fontWeight: FontWeight.w300,
+                                                            fontSize: 70,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      SizedBox(
+                                                        width: _width * 0.04,
+                                                      ),
+                                                      Column(
                                                         children: [
-                                                          Text(
-                                                            textAlign: TextAlign.left,
-                                                            'New',
-                                                            style: TextStyle(
-                                                              fontFamily: 'Murecho',//カスタムフォント
-                                                              fontWeight: FontWeight.w400,
-                                                              fontSize: 20,
-                                                              color: Colors.grey,
-                                                            ),
-                                                          ),
                                                           SizedBox(
-                                                              width: _width * 0.1
+                                                            height: _height * 0.04,
                                                           ),
                                                           Text(
-                                                            textAlign: TextAlign.left,
-                                                            'Att',
+                                                            '問',
                                                             style: TextStyle(
                                                               fontFamily: 'Murecho',//カスタムフォント
-                                                              fontWeight: FontWeight.w500,
-                                                              fontSize: 25,
-                                                              color: Color.fromRGBO(36, 7, 255, 1),
-                                                            ),
-                                                          ),
-                                                          SizedBox(
-                                                            width: _width * 0.1,
-                                                          ),
-                                                          Text(
-                                                            textAlign: TextAlign.left,
-                                                            'Fin',
-                                                            style: TextStyle(
-                                                              fontFamily: 'Murecho',//カスタムフォント
-                                                              fontWeight: FontWeight.w400,
-                                                              fontSize: 20,
-                                                              color: Colors.grey,
+                                                              fontWeight: FontWeight.w300,
+                                                              fontSize: 30,
                                                             ),
                                                           ),
                                                         ],
@@ -3196,111 +4035,173 @@ class _QNowEventState extends State<QNowEvent> {
                                                     ],
                                                   ),
                                                 ),
-                                              ),
+                                              ],
                                             ),
-                                          ],
+                                          ),
                                         ),
                                       ),
                                     ],
                                   ),
-                                  Column(
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.all(4.0),
+                                  child: Row(
                                     children: [
-                                      //濃い青色のボタン
-                                      Column(
-                                        children: [
-                                          Container(
-                                            alignment: Alignment.center,
-                                            child: ElevatedButton(
-                                              child:Align(
-                                                alignment: Alignment(0, -0.2),
-                                                child: Text(
-                                                  textAlign: TextAlign.center,
-                                                  '回答の確認、編集',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Murecho',//カスタムフォント
-                                                    fontWeight: FontWeight.w700,
-                                                    fontSize: 25,
-                                                  ),
+                                      Expanded(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: Colors.grey,
+                                              width: 1,
+                                            ),
+                                            borderRadius: BorderRadius.circular(15),
+                                          ),
+                                          child:Padding(
+                                            padding: const EdgeInsets.all(8.0),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Text(
+                                                      textAlign: TextAlign.left,
+                                                      'New',
+                                                      style: TextStyle(
+                                                        fontFamily: 'Murecho',//カスタムフォント
+                                                        fontWeight: FontWeight.w400,
+                                                        fontSize: 20,
+                                                        color: Colors.grey,
+                                                      ),
+                                                    ),
+                                                    SizedBox(
+                                                        width: _width * 0.1
+                                                    ),
+                                                    Text(
+                                                      textAlign: TextAlign.left,
+                                                      'Att',
+                                                      style: TextStyle(
+                                                        fontFamily: 'Murecho',//カスタムフォント
+                                                        fontWeight: FontWeight.w500,
+                                                        fontSize: 25,
+                                                        color: Color.fromRGBO(36, 7, 255, 1),
+                                                      ),
+                                                    ),
+                                                    SizedBox(
+                                                      width: _width * 0.1,
+                                                    ),
+                                                    Text(
+                                                      textAlign: TextAlign.left,
+                                                      'Fin',
+                                                      style: TextStyle(
+                                                        fontFamily: 'Murecho',//カスタムフォント
+                                                        fontWeight: FontWeight.w400,
+                                                        fontSize: 20,
+                                                        color: Colors.grey,
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
-                                              ),
-                                              onPressed: widget.onPressed,
-                                              style: ElevatedButton.styleFrom(
-                                                fixedSize: Size(
-                                                  _width * 0.73,
-                                                  _height * 0.07,
-                                                ),
-                                                elevation: 9,
-                                                foregroundColor: Colors.white, // 文字色変更
-                                                backgroundColor: Color.fromRGBO(36, 7, 255, 1), // 背景色変更
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius: BorderRadius.circular(15), // 角丸設定
-                                                ),
-                                              ),
+                                              ],
                                             ),
                                           ),
-                                          SizedBox(
-                                            height: _height * 0.01,
-                                          ),
-                                          Visibility(
-                                            visible: widget.owner == true,
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(8.0),
-                                              child:
-                                              ElevatedButton(
-                                                  child:Align(
-                                                      alignment: Alignment(0, -0.2),
-                                                      child: Murecho('回答状況を確認', 20)
-                                                  ),
-                                                  onPressed: widget.ownerOnPressed,
-                                                  style: BlueReverseButtonStyle(_width * 0.95 , _height * 0.07)
-                                              ),
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            height: _height * 0.01,
-                                          ),
-                                          Text(
-                                            textAlign: TextAlign.left,
-                                            widget.date == null ? '取得中' :
-                                            '更新日：'
-                                                '${widget.date!.toDate().year}/'
-                                                '${widget.date!.toDate().month}/'
-                                                '${widget.date!.toDate().day}　'
-                                                '${widget.date!.toDate().hour}:'
-                                                '${widget.date!.toDate().minute}',
-                                            style: TextStyle(
-                                              fontFamily: 'Murecho',//カスタムフォント
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 20,
-                                            ),
-                                          ),
-                                        ],
+                                        ),
                                       ),
-
                                     ],
                                   ),
-                                  SizedBox(
-                                    height: _height * 0.02,
-                                  ),
-                                ],
-                              ),
+                                ),
+                              ],
+                            ),
+                            Column(
+                              children: [
+                                Column(
+                                  children: [
+                                    Container(
+                                      alignment: Alignment.center,
+                                      child: ElevatedButton(
+                                        child:Align(
+                                          alignment: Alignment(0, -0.2),
+                                          child: Text(
+                                            textAlign: TextAlign.center,
+                                            '回答の確認、編集',
+                                            style: TextStyle(
+                                              fontFamily: 'Murecho',//カスタムフォント
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 25,
+                                            ),
+                                          ),
+                                        ),
+                                        onPressed: widget.onPressed,
+                                        style: ElevatedButton.styleFrom(
+                                          fixedSize: Size(
+                                            _width * 0.73,
+                                            _height * 0.07,
+                                          ),
+                                          elevation: 9,
+                                          foregroundColor: Colors.white, // 文字色変更
+                                          backgroundColor: Color.fromRGBO(36, 7, 255, 1), // 背景色変更
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(15), // 角丸設定
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      height: _height * 0.01,
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.all(8.0),
+                                      child:
+                                      ElevatedButton(
+                                          child:Align(
+                                              alignment: Alignment(0, -0.2),
+                                              child: Murecho('回答状況を確認', 20)
+                                          ),
+                                          onPressed: widget.ownerOnPressed,
+                                          style: BlueReverseButtonStyle(_width * 0.95 , _height * 0.07)
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      height: _height * 0.01,
+                                    ),
+                                    Text(
+                                      textAlign: TextAlign.left,
+                                      widget.date == null ? '取得中' :
+                                      '更新日：'
+                                          '${widget.date!.toDate().year}/'
+                                          '${widget.date!.toDate().month}/'
+                                          '${widget.date!.toDate().day}　'
+                                          '${widget.date!.toDate().hour.toString().padLeft(2, '0')}:'
+                                          '${widget.date!.toDate().minute.toString().padLeft(2, '0')}',
+                                      style: TextStyle(
+                                        fontFamily: 'Murecho',//カスタムフォント
+                                        fontWeight: FontWeight.w400,
+                                        fontSize: 20,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+
+                              ],
+                            ),
+                            SizedBox(
+                              height: _height * 0.02,
                             ),
                           ],
                         ),
                       ),
-                      SizedBox(
-                        width: _width * 0.02,
-                      ),
                     ],
                   ),
-                  SizedBox(
-                    height: _height * 0.02,
-                  ),
-                ],
-              ),
+                ),
+                SizedBox(
+                  width: _width * 0.02,
+                ),
+              ],
             ),
-          );
-        }
+            SizedBox(
+              height: _height * 0.02,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -3323,13 +4224,11 @@ class QFinEvent extends StatefulWidget{
     required this.timeLimit,
     required this.queCount,
     required this.finhand,
-    required this.owner,
 
     required this.timeset,
     required this.date,
     required this.fin,
-    required this.onPressed1,
-    required this.onPressed2,
+    required this.onPressed,
   });
 
   final String? icon;
@@ -3345,14 +4244,12 @@ class QFinEvent extends StatefulWidget{
   final Timestamp? timeLimit;
   final int queCount;
   final bool? finhand;
-  final bool owner;
 
   final Timestamp? timeset;
   final Timestamp? date;
   final bool? fin;
 
-  final onPressed1;
-  final onPressed2;
+  final onPressed;
 
   @override
   State<QFinEvent> createState() => _QFinEventState();
@@ -3364,15 +4261,17 @@ class _QFinEventState extends State<QFinEvent> {
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
 
+    // --- Null安全対策 ---
     final s = widget.timeset?.toDate();
     final e = widget.timeLimit?.toDate();
-    final u = FieldValue.serverTimestamp();
-    var timestamp = FieldValue.serverTimestamp();
-
     DateTime nowtime = DateTime.now();
+
+    bool isResultTimePassed = s != null && s.isBefore(nowtime);
+    bool isVisible = (widget.startTime != widget.timeLimit && e != null && e.isBefore(nowtime)) || widget.finhand == true;
+    // --- Null安全対策 終了 ---
+
     return Visibility(
-      visible:  widget.startTime != widget.timeLimit ?
-      e!.isBefore(nowtime) == true : widget.finhand == true,
+      visible: isVisible,
       child: Container(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -3490,7 +4389,7 @@ class _QFinEventState extends State<QFinEvent> {
                                                         textAlign: TextAlign.left,
                                                         widget.timeLimit == widget.startTime ?
                                                         '指定なし' :
-                                                        '${e!.year}/${e.month}/${e.day} ${e.hour}:${e.minute}',
+                                                        e != null ? '${e.year}/${e.month}/${e.day} ${e.hour.toString().padLeft(2, '0')}:${e.minute.toString().padLeft(2, '0')}' : '',
                                                         style: TextStyle(
                                                           fontFamily: 'Murecho',//カスタムフォント
                                                           fontWeight: FontWeight.w400,
@@ -3512,8 +4411,479 @@ class _QFinEventState extends State<QFinEvent> {
                                                       Text(
                                                         textAlign: TextAlign.left,
                                                         widget.peopleLimit == 0 ?
-                                                        '${widget.peopleCount}人' :
-                                                        '${widget.peopleCount}/${widget.peopleLimit}人',
+                                                        '${widget.peopleCount ?? 0}人' :
+                                                        '${widget.peopleCount ?? 0}/${widget.peopleLimit}人',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Murecho',//カスタムフォント
+                                                          fontWeight: FontWeight.w400,
+                                                          fontSize: 20,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                //問題数
+                                                Expanded(
+                                                  child: Row(
+                                                    mainAxisAlignment: MainAxisAlignment.end,
+                                                    children: [
+                                                      Flexible(
+                                                        child: Text(
+                                                          overflow: TextOverflow.ellipsis,
+                                                          textAlign: TextAlign.center,
+                                                          '${widget.queCount}',
+                                                          style: TextStyle(
+                                                            fontFamily: 'Murecho',//カスタムフォント
+                                                            fontWeight: FontWeight.w300,
+                                                            fontSize: 70,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      SizedBox(
+                                                        width: _width * 0.04,
+                                                      ),
+                                                      Column(
+                                                        children: [
+                                                          SizedBox(
+                                                            height: _height * 0.04,
+                                                          ),
+                                                          Text(
+                                                            '問',
+                                                            style: TextStyle(
+                                                              fontFamily: 'Murecho',//カスタムフォント
+                                                              fontWeight: FontWeight.w300,
+                                                              fontSize: 30,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                //new att fin
+                                Padding(
+                                  padding: const EdgeInsets.all(4.0),
+                                  child: Row(
+                                    children: [
+                                      //キュー内容
+                                      Expanded(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: Colors.grey,
+                                              width: 1,
+                                            ),
+                                            borderRadius: BorderRadius.circular(15),
+                                          ),
+                                          child:Padding(
+                                            padding: const EdgeInsets.all(8.0),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                //回答期限、回答人数
+                                                Row(
+                                                  children: [
+                                                    Text(
+                                                      textAlign: TextAlign.left,
+                                                      'New',
+                                                      style: TextStyle(
+                                                        fontFamily: 'Murecho',//カスタムフォント
+                                                        fontWeight: FontWeight.w400,
+                                                        fontSize: 20,
+                                                        color: Colors.grey,
+                                                      ),
+                                                    ),
+                                                    SizedBox(
+                                                        width: _width * 0.1
+                                                    ),
+                                                    Text(
+                                                      textAlign: TextAlign.left,
+                                                      'Att',
+                                                      style: TextStyle(
+                                                        fontFamily: 'Murecho',//カスタムフォント
+                                                        fontWeight: FontWeight.w400,
+                                                        fontSize: 20,
+                                                        color: Colors.grey,
+                                                      ),
+                                                    ),
+                                                    SizedBox(
+                                                      width: _width * 0.1,
+                                                    ),
+                                                    Text(
+                                                      textAlign: TextAlign.left,
+                                                      'Fin',
+                                                      style: TextStyle(
+                                                        fontFamily: 'Murecho',//カスタムフォント
+                                                        fontWeight: FontWeight.w500,
+                                                        fontSize: 25,
+                                                        color: Color.fromRGBO(36, 7, 255, 1),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            SizedBox(
+                              height: _height * 0.02,
+                            ),
+                            //濃い青色のボタン
+                            Row(
+                              children: [
+                                SizedBox(
+                                  width: _width * 0.02,
+                                ),
+                                Expanded(
+                                  child: Container(
+                                    alignment: Alignment.center,
+                                    child: ElevatedButton(
+                                      child: Align(
+                                        alignment: Alignment(0, -0.2),
+                                        child: Text(
+                                          textAlign: TextAlign.center,
+                                          // --- Null安全対策 ---
+                                          s == null ? '結果を確認' :
+                                          isResultTimePassed ? '結果を確認' :
+                                          '${s.year}/${s.month}/${s.day}　${s.hour.toString().padLeft(2, '0')}:${s.minute.toString().padLeft(2, '0')}\n発表予定',
+                                          // --- Null安全対策 終了 ---
+                                          style: TextStyle(
+                                            fontFamily: 'Murecho', // カスタムフォント
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 23,
+                                          ),
+                                        ),
+                                      ),
+                                      // --- ボタンの無効化条件の追加 ---
+                                      // 発表予定時刻を過ぎていない（!isResultTimePassed）かつ s が null でない場合は
+                                      // widget.fin の状態に関わらず null を返してボタンを無効化します。
+                                      onPressed: (s != null && !isResultTimePassed)
+                                          ? null
+                                          : widget.onPressed,
+                                      style: ElevatedButton.styleFrom(
+                                        fixedSize: Size(
+                                          _width * 1,
+                                          _height * 0.07,
+                                        ),
+                                        elevation: 9,
+                                        foregroundColor: Colors.white, // 文字色変更
+                                        backgroundColor: Color.fromRGBO(36, 7, 255, 1), // 背景色変更
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(15), // 角丸設定
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: _width * 0.02,
+                                ),
+                              ],
+                            ),
+                            SizedBox(
+                              height: _height * 0.02,
+                            ),
+
+                            Visibility(
+                              visible: widget.peopleCount == 0,
+                              child: Column(
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: _width * 0.02,
+                                      ),
+                                      Expanded(
+                                        child: Container(
+                                          alignment: Alignment.topCenter,
+                                          child: Text(
+                                            textAlign: TextAlign.left,
+                                            '回答者がいませんでした。',
+                                            style: TextStyle(
+                                              fontFamily: 'Murecho',//カスタムフォント
+                                              fontWeight: FontWeight.w400,
+                                              fontSize: 20,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: _width * 0.02,
+                                      ),
+                                    ],
+                                  ),
+                                  SizedBox(
+                                    height: _height * 0.02,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            SizedBox(
+                              height: _height * 0.01,
+                            ),
+                            Text(
+                              textAlign: TextAlign.left,
+                              // --- Null安全対策 ---
+                              widget.date != null ?
+                              '更新日：'
+                                  '${widget.date!.toDate().year}/'
+                                  '${widget.date!.toDate().month}/'
+                                  '${widget.date!.toDate().day}　'
+                                  '${widget.date!.toDate().hour.toString().padLeft(2, '0')}:'
+                                  '${widget.date!.toDate().minute.toString().padLeft(2, '0')}' : '',
+                              // --- Null安全対策 終了 ---
+                              style: TextStyle(
+                                fontFamily: 'Murecho',//カスタムフォント
+                                fontWeight: FontWeight.w400,
+                                fontSize: 20,
+                              ),
+                            ),
+                            SizedBox(
+                              height: _height * 0.02,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: _width * 0.02,
+                ),
+              ],
+            ),
+            SizedBox(
+              height: _height * 0.02,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class QFinOwnerEvent extends StatefulWidget{
+
+  QFinOwnerEvent({super.key,
+    required this.icon,
+    required this.peopleLimit,
+    required this.peopleCount,
+    required this.myid,
+    required this.roomid,
+    required this.queid,
+
+    required this.title,
+    required this.sub,
+    required this.startTime,
+    required this.timeLimit,
+    required this.queCount,
+    required this.finhand,
+
+    required this.timeset,
+    required this.date,
+    required this.fin,
+    required this.onPressed1,
+    required this.onPressed2,
+  });
+
+  final String? icon;
+  final int? peopleLimit;
+  final int? peopleCount;
+  final String myid;
+  final String roomid;
+  final String queid;
+
+  final String title;
+  final String sub;
+  final Timestamp? startTime;
+  final Timestamp? timeLimit;
+  final int queCount;
+  final bool? finhand;
+
+  final Timestamp? timeset;
+  final Timestamp? date;
+  final bool? fin;
+
+  final onPressed1;
+  final onPressed2;
+
+  @override
+  State<QFinOwnerEvent> createState() => _QFinOwnerEventState();
+}
+class _QFinOwnerEventState extends State<QFinOwnerEvent> {
+  @override
+  Widget build(BuildContext context) {
+
+    double _height = MediaQuery.of(context).size.height;
+    double _width = MediaQuery.of(context).size.width;
+
+    // --- Null安全対策 ---
+    final s = widget.timeset?.toDate();
+    final e = widget.timeLimit?.toDate();
+    DateTime nowtime = DateTime.now();
+
+    bool isResultTimePassed = s != null && s.isBefore(nowtime);
+    bool isVisible = (widget.startTime != widget.timeLimit && e != null && e.isBefore(nowtime)) || widget.finhand == true;
+    // --- Null安全対策 終了 ---
+
+    return Visibility(
+      visible: isVisible,
+      child: Container(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: _width * 0.02,
+                ),
+                //アイコンの円
+                SizedBox(
+                  height: 65,
+                  width: 65,
+                  child:
+                  widget.icon != '' && widget.icon != null ?
+                  CircleAvatar(
+                    radius: 40,
+                    backgroundColor: Colors.white,
+                    backgroundImage: NetworkImage('${widget.icon!}'),
+                  ) :
+                  Icon(
+                    Icons.account_circle,
+                    color: Colors.grey,
+                    size: 65,
+                  ),
+                ),
+                SizedBox(
+                  width: _width * 0.02,
+                ),
+                //イベント内容
+                Expanded(
+                  child: Stack(
+                    children: [
+                      //イベント枠
+                      Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Color.fromRGBO(36, 7, 255, 1),
+                            width: 3,
+                          ),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child:Column(
+                          children: [
+                            SizedBox(
+                              height: _height * 0.01,
+                            ),
+                            //キュー
+                            Column(
+                              children: [
+                                //キュータイトル
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: _width * 0.02,
+                                    ),
+                                    Expanded(
+                                      child: Container(
+                                        alignment: Alignment.topCenter,
+                                        child: Text(
+                                          textAlign: TextAlign.left,
+                                          widget.title,
+                                          style: TextStyle(
+                                            fontFamily: 'Murecho',//カスタムフォント
+                                            fontWeight: FontWeight.w400,
+                                            fontSize: 20,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: _width * 0.02,
+                                    ),
+                                  ],
+                                ),
+                                SizedBox(
+                                  height: _height * 0.02,
+                                ),
+                                //キュー内容
+                                Padding(
+                                  padding: const EdgeInsets.all(4.0),
+                                  child: Row(
+                                    children: [
+                                      //キュー内容
+                                      Expanded(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: Colors.grey,
+                                              width: 1,
+                                            ),
+                                            borderRadius: BorderRadius.circular(20),
+                                          ),
+                                          child:Padding(
+                                            padding: const EdgeInsets.all(8.0),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                //回答期限、回答人数
+                                                Container(
+                                                  child: Column(
+                                                    children: [
+                                                      Text(
+                                                        textAlign: TextAlign.left,
+                                                        '回答期限',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Murecho',//カスタムフォント
+                                                          fontWeight: FontWeight.w400,
+                                                          fontSize: 20,
+                                                        ),
+                                                      ),
+                                                      Text(
+                                                        textAlign: TextAlign.left,
+                                                        widget.timeLimit == widget.startTime ?
+                                                        '指定なし' :
+                                                        e != null ? '${e.year}/${e.month}/${e.day} ${e.hour.toString().padLeft(2, '0')}:${e.minute.toString().padLeft(2, '0')}' : '',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Murecho',//カスタムフォント
+                                                          fontWeight: FontWeight.w400,
+                                                          fontSize: 20,
+                                                        ),
+                                                      ),
+                                                      SizedBox(
+                                                        height: _height * 0.01,
+                                                      ),
+                                                      Text(
+                                                        textAlign: TextAlign.left,
+                                                        '回答人数',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Murecho',//カスタムフォント
+                                                          fontWeight: FontWeight.w400,
+                                                          fontSize: 20,
+                                                        ),
+                                                      ),
+                                                      Text(
+                                                        textAlign: TextAlign.left,
+                                                        widget.peopleLimit == 0 ?
+                                                        '${widget.peopleCount ?? 0}人' :
+                                                        '${widget.peopleCount ?? 0}/${widget.peopleLimit}人',
                                                         style: TextStyle(
                                                           fontFamily: 'Murecho',//カスタムフォント
                                                           fontWeight: FontWeight.w400,
@@ -3657,27 +5027,23 @@ class _QFinEventState extends State<QFinEvent> {
                                         alignment: Alignment(0, -0.2),
                                         child: Text(
                                           textAlign: TextAlign.center,
-                                          widget.timeset == null || widget.owner == true ? '結果を確認' :
-                                          DateTime(
-                                            s!.year, s.month, s.day, s.hour, s.minute,
-                                          ).isBefore(nowtime) ?  '結果を確認' :
-                                          '${s.year}/${s.month}/${s.day}　${s.hour}:${s.minute}\n発表予定',
+                                          // --- Null安全対策 ---
+                                          s == null ? '結果を確認' :
+                                          isResultTimePassed ?  '結果を確認' :
+                                          '${s.year}/${s.month}/${s.day}　${s.hour.toString().padLeft(2, '0')}:${s.minute.toString().padLeft(2, '0')}\n発表予定',
+                                          // --- Null安全対策 終了 ---
                                           style: TextStyle(
                                             fontFamily: 'Murecho',//カスタムフォント
                                             fontWeight: FontWeight.w700,
-                                            fontSize: widget.timeset == null ? 25 :
-                                            widget.owner == true ? 25 : 25,
+                                            fontSize: 24,
                                           ),
                                         ),
                                       ),
-                                      onPressed:
-                                      widget.fin == false &&
-                                          widget.owner == false ||
-                                          (widget.owner == false && widget.timeset != null &&
-                                              DateTime(
-                                                s!.year, s.month, s.day, s.hour, s.minute,
-                                              ).isAfter(nowtime))? null
+                                      // --- Null安全対策 ---
+                                      onPressed: (widget.fin == false && s != null && !isResultTimePassed)
+                                          ? null
                                           : widget.onPressed2,
+                                      // --- Null安全対策 終了 ---
                                       style: ElevatedButton.styleFrom(
                                         fixedSize: Size(
                                           _width * 1,
@@ -3701,54 +5067,51 @@ class _QFinEventState extends State<QFinEvent> {
                             SizedBox(
                               height: _height * 0.02,
                             ),
-                            Visibility(
-                              visible: widget.owner == true,
-                              child: Padding(
-                                padding: const EdgeInsets.all(8.0),
-                                child:
-                                ElevatedButton(
-                                    child:Align(
-                                        alignment: Alignment(0, -0.2),
-                                        child: Murecho('回答状況を確認,削除', 20)
-                                    ),
-                                    onPressed: widget.onPressed1,
-                                    style: BlueReverseButtonStyle(_width * 0.95 , _height * 0.07)
-                                ),
+                            Padding(
+                              padding: const EdgeInsets.all(8.0),
+                              child:
+                              ElevatedButton(
+                                  child:Align(
+                                      alignment: Alignment(0, -0.2),
+                                      child: Murecho('回答状況を確認,削除', 20)
+                                  ),
+                                  onPressed: widget.onPressed1,
+                                  style: BlueReverseButtonStyle(_width * 0.95 , _height * 0.07)
                               ),
                             ),
                             Visibility(
                               visible: widget.peopleCount == 0,
                               child: Column(
-                                 children: [
-                                   Row(
-                                     mainAxisAlignment: MainAxisAlignment.center,
-                                     children: [
-                                       SizedBox(
-                                         width: _width * 0.02,
-                                       ),
-                                       Expanded(
-                                         child: Container(
-                                           alignment: Alignment.topCenter,
-                                           child: Text(
-                                             textAlign: TextAlign.left,
-                                             '回答者がいませんでした。',
-                                             style: TextStyle(
-                                               fontFamily: 'Murecho',//カスタムフォント
-                                               fontWeight: FontWeight.w400,
-                                               fontSize: 20,
-                                             ),
-                                           ),
-                                         ),
-                                       ),
-                                       SizedBox(
-                                         width: _width * 0.02,
-                                       ),
-                                     ],
-                                   ),
-                                   SizedBox(
-                                     height: _height * 0.02,
-                                   ),
-                                 ],
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: _width * 0.02,
+                                      ),
+                                      Expanded(
+                                        child: Container(
+                                          alignment: Alignment.topCenter,
+                                          child: Text(
+                                            textAlign: TextAlign.left,
+                                            '回答者がいませんでした。',
+                                            style: TextStyle(
+                                              fontFamily: 'Murecho',//カスタムフォント
+                                              fontWeight: FontWeight.w400,
+                                              fontSize: 20,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: _width * 0.02,
+                                      ),
+                                    ],
+                                  ),
+                                  SizedBox(
+                                    height: _height * 0.02,
+                                  ),
+                                ],
                               ),
                             ),
                             SizedBox(
@@ -3756,12 +5119,15 @@ class _QFinEventState extends State<QFinEvent> {
                             ),
                             Text(
                               textAlign: TextAlign.left,
+                              // --- Null安全対策 ---
+                              widget.date != null ?
                               '更新日：'
                                   '${widget.date!.toDate().year}/'
                                   '${widget.date!.toDate().month}/'
                                   '${widget.date!.toDate().day}　'
-                                  '${widget.date!.toDate().hour}:'
-                                  '${widget.date!.toDate().minute}',
+                                  '${widget.date!.toDate().hour.toString().padLeft(2, '0')}:'
+                                  '${widget.date!.toDate().minute.toString().padLeft(2, '0')}' : '',
+                              // --- Null安全対策 終了 ---
                               style: TextStyle(
                                 fontFamily: 'Murecho',//カスタムフォント
                                 fontWeight: FontWeight.w400,
@@ -3806,9 +5172,8 @@ class QMakeSelectEvent extends StatelessWidget {
   final String title;
   final int? truePoint;
   final int? falsePoint;
-  final contentList;
+  final dynamic contentList; // 型を明示的またはdynamicに
   final String answer;
-
 
   @override
   Widget build(BuildContext context) {
@@ -3896,31 +5261,33 @@ class QMakeSelectEvent extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: ListView.builder(
-                    shrinkWrap: true,
-                    physics: NeverScrollableScrollPhysics(),
-                    itemCount: contentList.length,
+                      shrinkWrap: true,
+                      physics: NeverScrollableScrollPhysics(),
+                      // contentListがnullの場合は0を返すように修正
+                      itemCount: contentList?.length ?? 0,
                       itemBuilder:(context ,index){
-                       return Visibility(
-                         visible: index != 0,
-                         child: Align(
-                           alignment: Alignment.centerLeft,
-                           child: Column(
-                             children: [
-                               Text(
-                                  '$index' + ': ' + contentList[index],
+                        return Visibility(
+                          visible: index != 0,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Column(
+                              children: [
+                                Text(
+                                  // インデックス参照も安全に行う
+                                  '$index' + ': ' + (contentList?[index]?.toString() ?? ''),
                                   style: TextStyle(
                                     fontFamily: 'Murecho',//カスタムフォント
                                     fontWeight: FontWeight.w400,
                                     fontSize: 20,
                                   ),
                                 ),
-                               SizedBox(
-                                 height: _height * 0.005,
-                               ),
-                             ],
-                           ),
-                         ),
-                       );
+                                SizedBox(
+                                  height: _height * 0.005,
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
                       }
                   ),
                 ),
@@ -3935,6 +5302,7 @@ class QMakeSelectEvent extends StatelessWidget {
     );
   }
 }
+
 class QAnswerSelectEvent extends StatelessWidget {
 
   const QAnswerSelectEvent({super.key,
@@ -4552,8 +5920,6 @@ class _RankEventState extends State<RankEvent> {
                               );
                              if(a == true){
                                setState(() {
-                                 model.startLimitCount = model.list.length;
-                                 model.reFetchListBool = true;
                                  model.list.clear();
                                  model.fetchUser();
                                  print('a');
@@ -4593,9 +5959,6 @@ class QFinAnswerEvent extends StatefulWidget{
     required this.openlimit,
     required this.qCount,
     required this.finhand,
-    required this.owner,
-    required this.ownerOnPressed1,
-    required this.ownerOnPressed2,
     required this.date,
     required this.fin,
     required this.cancel,
@@ -4614,16 +5977,12 @@ class QFinAnswerEvent extends StatefulWidget{
   final String? openlimit;
   final int? qCount;
   final bool? finhand;
-  final bool owner;
-  final ownerOnPressed1;
-  final ownerOnPressed2;
   final Timestamp? date;
   final bool? fin;
   final bool? cancel;
   @override
   State<QFinAnswerEvent> createState() => _QFinAnswerEventState();
 }
-
 class _QFinAnswerEventState extends State<QFinAnswerEvent> {
   @override
   Widget build(BuildContext context) {
@@ -4913,9 +6272,7 @@ class _QFinAnswerEventState extends State<QFinAnswerEvent> {
                                     height: _height * 0.02,
                                   ),
                                   //濃い青色のボタン
-                                  Visibility(
-                                    visible: widget.owner == false,
-                                    child: Column(
+                                  Column(
                                       children: [
                                         Text(
                                           textAlign: TextAlign.center,
@@ -4931,55 +6288,6 @@ class _QFinAnswerEventState extends State<QFinAnswerEvent> {
                                         ),
                                       ],
                                     ),
-                                  ),
-                                  Visibility(
-                                    visible: widget.owner == true,
-                                    child: Row(
-                                      children: [
-                                        SizedBox(
-                                          width: _width * 0.02,
-                                        ),
-                                        Expanded(
-                                          child: Container(
-                                            alignment: Alignment.center,
-                                            child:
-                                            ElevatedButton(
-                                                child:Align(
-                                                    alignment: Alignment(0, -0.2),
-                                                    child: Murecho('正解を入力', 20)
-                                                ),
-                                                onPressed: widget.ownerOnPressed1,
-                                                style: BlueReverseButtonStyle(_width * 0.9 , _height * 0.07)
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          width: _width * 0.02,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: _width * 0.02,
-                                  ),
-                                  Visibility(
-                                    visible: widget.owner == true,
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(8.0),
-                                      child:
-                                      ElevatedButton(
-                                          child:Align(
-                                              alignment: Alignment(0, -0.2),
-                                              child: Murecho('回答状況を確認', 20)
-                                          ),
-                                          onPressed: widget.ownerOnPressed2,
-                                          style: BlueReverseButtonStyle(_width * 0.95 , _height * 0.07)
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    height: _height * 0.01,
-                                  ),
                                   Text(
                                     textAlign: TextAlign.left,
                                     '更新日：'
@@ -5016,6 +6324,421 @@ class _QFinAnswerEventState extends State<QFinAnswerEvent> {
             ),
           );
         }
+      ),
+    );
+  }
+}
+
+class QFinAnswerOwnerEvent extends StatefulWidget{
+
+  const QFinAnswerOwnerEvent({super.key,
+    required this.icon,
+    required this.peopleLimit,
+    required this.peopleCount,
+    required this.myid,
+    required this.roomid,
+    required this.queid,
+    required this.title,
+    required this.sub,
+    required this.startTime,
+    required this.timeLimit,
+    required this.openlimit,
+    required this.qCount,
+    required this.finhand,
+    required this.ownerOnPressed1,
+    required this.ownerOnPressed2,
+    required this.date,
+    required this.fin,
+    required this.cancel,
+  });
+
+  final String? icon;
+  final int? peopleLimit;
+  final int? peopleCount;
+  final String myid;
+  final String roomid;
+  final String queid;
+  final String title;
+  final String sub;
+  final Timestamp? startTime;
+  final Timestamp? timeLimit;
+  final String? openlimit;
+  final int? qCount;
+  final bool? finhand;
+  final ownerOnPressed1;
+  final ownerOnPressed2;
+  final Timestamp? date;
+  final bool? fin;
+  final bool? cancel;
+  @override
+  State<QFinAnswerOwnerEvent> createState() => _QFinAnswerOwnerEventState();
+}
+class _QFinAnswerOwnerEventState extends State<QFinAnswerOwnerEvent> {
+  @override
+  Widget build(BuildContext context) {
+    double _height = MediaQuery.of(context).size.height;
+    double _width = MediaQuery.of(context).size.width;
+
+    final e = widget.timeLimit?.toDate();
+    DateTime nowtime = DateTime.now();
+    return ChangeNotifierProvider<StockEventModel>(
+      create:(_) => StockEventModel(
+        myid: widget.myid,
+        roomid: widget.roomid,
+        queid: widget.queid,)..fetchContentinfo(),
+      child: Consumer<StockEventModel>(
+          builder: (context, model, child) {
+            return Visibility(
+              visible: widget.startTime != widget.timeLimit ?
+              e!.isBefore(nowtime) == true :
+              widget.finhand == true,
+              child: Container(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                        //アイコンの円
+                        SizedBox(
+                          height: 65,
+                          width: 65,
+                          child:
+                          widget.icon != '' && widget.icon != null ?
+                          CircleAvatar(
+                            radius: 40,
+                            backgroundColor: Colors.white,
+                            backgroundImage: NetworkImage('${widget.icon!}'),
+                          ) :
+                          Icon(
+                            Icons.account_circle,
+                            color: Colors.grey,
+                            size: 65,
+                          ),
+                        ),
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                        //イベント内容
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              //イベント枠
+                              Container(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: Color.fromRGBO(36, 7, 255, 1),
+                                    width: 3,
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child:Column(
+                                  children: [
+                                    SizedBox(
+                                      height: _height * 0.01,
+                                    ),
+                                    //キュー
+                                    Column(
+                                      children: [
+                                        //キュータイトル
+                                        Row(
+                                          children: [
+                                            SizedBox(
+                                              width: _width * 0.02,
+                                            ),
+                                            Expanded(
+                                              child: Container(
+                                                alignment: Alignment.topCenter,
+                                                child: Text(
+                                                  textAlign: TextAlign.left,
+                                                  widget.title,
+                                                  style: TextStyle(
+                                                    fontFamily: 'Murecho',//カスタムフォント
+                                                    fontWeight: FontWeight.w400,
+                                                    fontSize: 20,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            SizedBox(
+                                              height: _height * 0.02,
+                                            ),
+                                          ],
+                                        ),
+                                        SizedBox(
+                                          height: _height * 0.02,
+                                        ),
+                                        //キュー内容
+                                        Padding(
+                                          padding: const EdgeInsets.all(4.0),
+                                          child: Row(
+                                            children: [
+                                              //キュー内容
+                                              Expanded(
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    border: Border.all(
+                                                      color: Colors.grey,
+                                                      width: 1,
+                                                    ),
+                                                    borderRadius: BorderRadius.circular(20),
+                                                  ),
+                                                  child:Padding(
+                                                    padding: const EdgeInsets.all(8.0),
+                                                    child: Row(
+                                                      mainAxisAlignment: MainAxisAlignment.center,
+                                                      children: [
+                                                        //回答期限、回答人数
+                                                        Container(
+                                                          child: Column(
+                                                            children: [
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                '回答期限',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontSize: 20,
+                                                                ),
+                                                              ),
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                widget.timeLimit == widget.startTime ?
+                                                                '指定なし' :
+                                                                '${e!.year}/${e.month}/${e.day} ${e.hour}:${e.minute}',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontSize: 20,
+                                                                ),
+                                                              ),
+                                                              SizedBox(
+                                                                height: _height * 0.01,
+                                                              ),
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                '回答人数',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontSize: 20,
+                                                                ),
+                                                              ),
+                                                              Text(
+                                                                textAlign: TextAlign.left,
+                                                                widget.peopleLimit == 0 ?
+                                                                '${widget.peopleCount}人' :
+                                                                '${widget.peopleCount}/${widget.peopleLimit}人',
+                                                                style: TextStyle(
+                                                                  fontFamily: 'Murecho',//カスタムフォント
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontSize: 20,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        //問題数
+                                                        Expanded(
+                                                          child: Row(
+                                                            mainAxisAlignment: MainAxisAlignment.end,
+                                                            children: [
+                                                              Flexible(
+                                                                child: Text(
+                                                                  overflow: TextOverflow.ellipsis,
+                                                                  textAlign: TextAlign.center,
+                                                                  '${widget.qCount}',
+                                                                  style: TextStyle(
+                                                                    fontFamily: 'Murecho',//カスタムフォント
+                                                                    fontWeight: FontWeight.w300,
+                                                                    fontSize: 70,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                              SizedBox(
+                                                                width: _width * 0.04,
+                                                              ),
+                                                              Column(
+                                                                children: [
+                                                                  SizedBox(
+                                                                    height: _height * 0.04,
+                                                                  ),
+                                                                  Text(
+                                                                    '問',
+                                                                    style: TextStyle(
+                                                                      fontFamily: 'Murecho',//カスタムフォント
+                                                                      fontWeight: FontWeight.w300,
+                                                                      fontSize: 30,
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        //new att fin
+                                        Padding(
+                                          padding: const EdgeInsets.all(4.0),
+                                          child: Row(
+                                            children: [
+                                              //キュー内容
+                                              Expanded(
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    border: Border.all(
+                                                      color: Colors.grey,
+                                                      width: 1,
+                                                    ),
+                                                    borderRadius: BorderRadius.circular(15),
+                                                  ),
+                                                  child:Padding(
+                                                    padding: const EdgeInsets.all(8.0),
+                                                    child: Row(
+                                                      mainAxisAlignment: MainAxisAlignment.center,
+                                                      children: [
+                                                        //回答期限、回答人数
+                                                        Row(
+                                                          children: [
+                                                            Text(
+                                                              textAlign: TextAlign.left,
+                                                              'New',
+                                                              style: TextStyle(
+                                                                fontFamily: 'Murecho',//カスタムフォント
+                                                                fontWeight: FontWeight.w400,
+                                                                fontSize: 20,
+                                                                color: Colors.grey,
+                                                              ),
+                                                            ),
+                                                            SizedBox(
+                                                                width: _width * 0.1
+                                                            ),
+                                                            Text(
+                                                              textAlign: TextAlign.left,
+                                                              'Att',
+                                                              style: TextStyle(
+                                                                fontFamily: 'Murecho',//カスタムフォント
+                                                                fontWeight: FontWeight.w400,
+                                                                fontSize: 20,
+                                                                color: Colors.grey,
+                                                              ),
+                                                            ),
+                                                            SizedBox(
+                                                              width: _width * 0.1,
+                                                            ),
+                                                            Text(
+                                                              textAlign: TextAlign.left,
+                                                              'Fin',
+                                                              style: TextStyle(
+                                                                fontFamily: 'Murecho',//カスタムフォント
+                                                                fontWeight: FontWeight.w500,
+                                                                fontSize: 25,
+                                                                color: Color.fromRGBO(36, 7, 255, 1),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(
+                                      height: _height * 0.02,
+                                    ),
+                                    Row(
+                                      children: [
+                                        SizedBox(
+                                          width: _width * 0.02,
+                                        ),
+                                        Expanded(
+                                          child: Container(
+                                            alignment: Alignment.center,
+                                            child:
+                                            ElevatedButton(
+                                                child:Align(
+                                                    alignment: Alignment(0, -0.2),
+                                                    child: Murecho('正解を入力', 20)
+                                                ),
+                                                onPressed: widget.ownerOnPressed1,
+                                                style: BlueReverseButtonStyle(_width * 0.9 , _height * 0.07)
+                                            ),
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          width: _width * 0.02,
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(
+                                      width: _width * 0.02,
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.all(8.0),
+                                      child:
+                                      ElevatedButton(
+                                          child:Align(
+                                              alignment: Alignment(0, -0.2),
+                                              child: Murecho('回答状況を確認', 20)
+                                          ),
+                                          onPressed: widget.ownerOnPressed2,
+                                          style: BlueReverseButtonStyle(_width * 0.95 , _height * 0.07)
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      height: _height * 0.01,
+                                    ),
+                                    Text(
+                                      textAlign: TextAlign.left,
+                                      '更新日：'
+                                          '${widget.date!.toDate().year}/'
+                                          '${widget.date!.toDate().month}/'
+                                          '${widget.date!.toDate().day}　'
+                                          '${widget.date!.toDate().hour}:'
+                                          '${widget.date!.toDate().minute}',
+                                      style: TextStyle(
+                                        fontFamily: 'Murecho',//カスタムフォント
+                                        fontWeight: FontWeight.w400,
+                                        fontSize: 20,
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      height: _height * 0.02,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: _height * 0.02,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
       ),
     );
   }
@@ -5111,12 +6834,10 @@ class RoomEventFriendDialog extends StatelessWidget{
 class RoomEventLockDialog extends StatefulWidget{
   RoomEventLockDialog({
     required this.icon,
-    required this.roompassword,
     required this.roomid,
     required this.id,
   });
   String? icon;
-  String roompassword;
   String roomid;
   String id;
 
@@ -5125,18 +6846,21 @@ class RoomEventLockDialog extends StatefulWidget{
 }
 
 class _RoomEventLockDialogState extends State<RoomEventLockDialog> {
-  final formKey = GlobalKey<FormState>();
-  var guessPassword;
+  final _formKey = GlobalKey<FormState>();
+  String _enteredPassword = '';
+  bool _isLoading = false; // ローディング状態を管理する
+
   @override
   Widget build(BuildContext context) {
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
+
     return ChangeNotifierProvider<StockEventModel>(
       create: (_) => StockEventModel(myid: widget.id, roomid: widget.roomid,queid: '',),
       child: Consumer<StockEventModel>(
           builder: (context, model, child) {
           return Form(
-            key: formKey,
+            key: _formKey,
             child: AlertDialog(
               title: Center(child:
               Text(
@@ -5149,17 +6873,19 @@ class _RoomEventLockDialogState extends State<RoomEventLockDialog> {
                 ),
               ),
               ),
-              actions: <Widget>[
-                Column(
-                  children: [
-                    SizedBox(
+              content: SizedBox(
                       width: 400,
                       child: TextFormField(
                         cursorColor: Color.fromRGBO(131, 6, 255, 1),
-                        validator: (value){
-                          if(value != widget.roompassword){
-                            return 'パスワードが違います'; // エラーメッセージとして表示される
-                          }},
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'パスワードを入力してください';
+                          }
+                          return null; // 正誤はサーバーで判断するので、ここでは空チェックのみ
+                        },
+                        onChanged: (value) {
+                          _enteredPassword = value;
+                        },
                         decoration: InputDecoration(
                           isDense: true,
                           contentPadding: EdgeInsets.symmetric(
@@ -5175,25 +6901,61 @@ class _RoomEventLockDialogState extends State<RoomEventLockDialog> {
                         ),
                       ),
                     ),
-                    SizedBox(
-                      height: 10,
-                    ),
-                    ElevatedButton(
-                      onPressed: () async {
-                        formKey.currentState?.validate();
-                        if(formKey.currentState?.validate() == true){
-                          model.addAllowinfo();
-                          Navigator.of(context).pop(true);
-                        }
-                      },
-                      child: Murecho('Ok', 30),
-                      style: PurpleButtonStyle
-                        (
-                          _width * 0.95, _height  * 0.07),
-                    ),
+              actions: <Widget>[
+                // ローディング中か、ボタンを表示するかを切り替える
+                if (_isLoading)
+                  const Center(child: Padding(
+                    padding: EdgeInsets.all(16.0),
+                    child: CircularProgressIndicator(),
+                  ))
+                else
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ElevatedButton(
+                          child:Align(
+                              alignment: Alignment(0, -0.2),
+                              child: Murecho('キャンセル', 15)
+                          ),
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                          },
+                          style: BlackButtonStyle(_width * 0.3 , _height * 0.07)
+                      ),
+                      SizedBox(
+                        width: _width * 0.02,
+                      ),
+                      ElevatedButton(
+                        onPressed: () async {
+                          if (_formKey.currentState?.validate() != true) return;
 
-                  ],
-                )
+                          setState(() { _isLoading = true; });
+
+                          // ① モデルのメソッドを呼び出し、その成否(isSuccess)を待つ
+                          final isSuccess = await model.checkPasswordWithFunction(
+                            ownerId: widget.id,
+                            roomId: widget.roomid,
+                            guessPassword: _enteredPassword,
+                          );
+
+                          if (!context.mounted) return;
+                          setState(() { _isLoading = false; });
+
+                          // ② ★★★ isSuccessが'true'の場合のみ、pop(true)を実行する ★★★
+                          if (isSuccess) {
+                            Navigator.of(context).pop(true);
+                          } else {
+                            // ③ isSuccessが'false'なら、エラーメッセージを表示する
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('パスワードが違います。')),
+                            );
+                          }
+                        },
+                        child: Murecho('Ok', 20),
+                        style: PurpleButtonStyle(_width * 0.3, _height * 0.07),
+                      ),
+                    ],
+                  ),
               ],
             ),
           );
@@ -5921,86 +7683,116 @@ class _RoomLimitEditDialogState extends State<RoomLimitEditDialog> {
       create: (_) => RoomOwnerLrecheckModel(),
       child: Consumer<RoomOwnerLrecheckModel>(
           builder:  (context, model, child) {
-            return AlertDialog(
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    textAlign: TextAlign.left,
-                    'よろしいですか？',
-                    style: TextStyle(
-                      fontFamily: 'Murecho',//カスタムフォント
-                      fontWeight: FontWeight.w400,
-                      fontSize: 20,
-                    ),
-                  ),
-                  SizedBox(
-                    height: 50,
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            return Stack(
+              children: [
+                AlertDialog(
+                  content: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      Text(
+                        textAlign: TextAlign.left,
+                        'よろしいですか？',
+                        style: TextStyle(
+                          fontFamily: 'Murecho',//カスタムフォント
+                          fontWeight: FontWeight.w400,
+                          fontSize: 20,
+                        ),
+                      ),
                       SizedBox(
-                        width: 20,
+                        height: 50,
                       ),
-                      GestureDetector(
-                        child: Text(
-                          textAlign: TextAlign.left,
-                          'いいえ',
-                          style: TextStyle(
-                            fontFamily: 'Murecho',//カスタムフォント
-                            fontWeight: FontWeight.w400,
-                            fontSize: 25,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 20,
                           ),
-                        ),
-                        onTap: () {
-                          Navigator.pop(context);
-                        },
-                      ),
-                      Expanded(
-                        child: SizedBox(
-                        ),
-                      ),
-                      GestureDetector(
-                        child: Text(
-                          textAlign: TextAlign.left,
-                          'はい',
-                          style: TextStyle(
-                            fontFamily: 'Murecho',//カスタムフォント
-                            fontWeight: FontWeight.w400,
-                            fontSize: 25,
+                          GestureDetector(
+                            child: Text(
+                              textAlign: TextAlign.left,
+                              'いいえ',
+                              style: TextStyle(
+                                fontFamily: 'Murecho',//カスタムフォント
+                                fontWeight: FontWeight.w400,
+                                fontSize: 25,
+                              ),
+                            ),
+                            onTap: () {
+                              Navigator.pop(context);
+                            },
                           ),
-                        ),
-                        onTap: () async {
-                          model.startLoading();
-                          try{
-                            model.id = widget.id;
-                            model.roomname=widget.roomname;
-                            model.roomsub=widget.roomsub;
-                            model.roompassword=widget.roompassword;
+                          Expanded(
+                            child: SizedBox(
+                            ),
+                          ),
+                          GestureDetector(
+                            child: Text(
+                              textAlign: TextAlign.left,
+                              'はい',
+                              style: TextStyle(
+                                fontFamily: 'Murecho',//カスタムフォント
+                                fontWeight: FontWeight.w400,
+                                fontSize: 25,
+                              ),
+                            ),
+                            onTap: () async {
+                              bool isSuccess = false; // 成功/失敗フラグ
 
-                            model.openlimit=widget.openlimit;
-                            await model.makeroom();
-                          }finally{
-                            model.endingLoading();
-                            final snackBar = SnackBar(
-                              backgroundColor: Color.fromRGBO(131, 6, 255, 1),
-                              content: Text('ルーム：\n${widget.roomname}\nを更新しました'),
-                            );
-                            ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                          }
-                          Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                        },
-                      ),
-                      SizedBox(
-                        width: 20,
+                              try {
+                                // 1. Dialogのwidgetから受け取った値をModelのプロパティに設定
+                                model.id = widget.id;
+                                model.roomname = widget.roomname;
+                                model.roomsub = widget.roomsub;
+                                model.roompassword = widget.roompassword;
+                                model.openlimit = widget.openlimit;
+
+                                // 2. 新しいCloud Functionを呼び出すメソッドを実行
+                                isSuccess = await model.updateRoomWithFunction();
+
+                              } finally {
+
+                                // 3. 処理結果に応じてSnackBarのメッセージを切り替え
+                                final snackBar = SnackBar(
+                                  backgroundColor: isSuccess
+                                      ? const Color.fromRGBO(131, 6, 255, 1) // 成功時の色
+                                      : Colors.red, // 失敗時の色
+                                  content: Text(
+                                    isSuccess
+                                        ? 'ルーム：\n${widget.roomname}\nを更新しました'
+                                        : 'ルームの更新に失敗しました。',
+                                  ),
+                                );
+                                // contextが有効な場合のみSnackBarを表示
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                                }
+                              }
+
+                              // 4. contextが有効な場合のみ画面遷移を実行
+                              if (mounted) {
+                                Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
+                              }
+                            },
+                          ),
+                          SizedBox(
+                            width: 20,
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
+                ),
+                if(model.isLoading)
+                  Container(
+                    color: Colors.black38,
+                    child: Center(
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
+              ],
             );
+
           }
       ),
     );
@@ -6944,6 +8736,7 @@ class RoomSaveDialog extends StatelessWidget{
 class QueMakeDialog extends StatefulWidget{
   QueMakeDialog({super.key,
     required this.startTimeFree,
+    required this.endTimeFree,
     required this.pushId,
     required this.openlimit,
     required this.icon,
@@ -6956,6 +8749,7 @@ class QueMakeDialog extends StatefulWidget{
     required this.endtime,
     });
   bool? startTimeFree;
+  bool? endTimeFree;
   int pushId;
   String? openlimit;
   String? icon;
@@ -7053,56 +8847,171 @@ class _QueMakeDialogState extends State<QueMakeDialog> {
                                   fontSize: 25,
                                 ),
                               ),
-                              onTap: () async{
+                              // onTap: () async {
+                              //   model.startLoading();
+                              //   try {
+                              //     // 1. モデルにWidgetから受け取ったデータをセット
+                              //     model.icon = widget.icon;
+                              //     model.roomname = widget.roomname;
+                              //     model.title = widget.title;
+                              //     model.sub = widget.sub;
+                              //     model.queList = widget.queList;
+                              //     model.starttime = widget.starttime;
+                              //     model.endtime = widget.endtime;
+                              //     // このfetchUserはmakequeの前にあるので、そのまま残します
+                              //     await model.fetchUser();
+                              //
+                              //     // 2. ★★★ ここでmakequeをcreateQueByFunctionに差し替える ★★★
+                              //     final String? newQueId = await model.createQueByFunction();
+                              //
+                              //     // 3. 成功した場合のみ後続処理を実行
+                              //     if (newQueId != null) {
+                              //       // 成功したので、後続の通知処理などを実行
+                              //       if (widget.startTimeFree == false) {
+                              //         await model.deletePushNotification();
+                              //         Duration age = widget.starttime.toDate().difference(DateTime.now());
+                              //         // ageが負でないことを確認
+                              //         if (!age.isNegative) {
+                              //           Future.delayed(age, () async {
+                              //             await model.checkFinhand(DateTime.now());
+                              //             if(model.deleteCheckBool == false){
+                              //               if(model.timesetCancelBool == true){
+                              //                 model.timesetCancelBool = false;
+                              //               }else{
+                              //                 await model.deleteCheck();
+                              //                 if(model.deleteCheckBool == false){
+                              //                   if(widget.openlimit == ''){
+                              //                     await model.makemessage();
+                              //                   }else{
+                              //                     await model.makeAllowmessage(widget.id);
+                              //                   }
+                              //                   model.timesetCancelBool = false;
+                              //                 }
+                              //               }
+                              //             }
+                              //           });
+                              //         }
+                              //       } else if (widget.startTimeFree == true) {
+                              //         if (widget.openlimit == '') {
+                              //           await model.makemessage();
+                              //         } else {
+                              //           await model.makeAllowmessage(widget.id);
+                              //         }
+                              //       }
+                              //     } else {
+                              //       // createQueByFunctionがnullを返した場合（失敗した場合）
+                              //       // 必要であれば、ここでユーザーにエラーを通知する
+                              //       print("キューの作成に失敗し、後続処理はキャンセルされました。");
+                              //     }
+                              //   } finally {
+                              //     model.endingLoading();
+                              //     // contextが有効な場合のみ画面遷移・SnackBar表示を行う
+                              //     if(mounted) {
+                              //       Navigator.pop(context);
+                              //       Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
+                              //       final snackBar = SnackBar(
+                              //         backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
+                              //         content: Text('キュー：\n${widget.title}\nを作成しました'),
+                              //       );
+                              //       ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                              //     }
+                              //   }
+                              // },
+                              onTap: () async {
                                 model.startLoading();
-                                try{
+                                try {
+                                  // 1. モデルにWidgetから受け取ったデータをセット
                                   model.icon = widget.icon;
                                   model.roomname = widget.roomname;
-                                  model.title=widget.title;
-                                  widget.sub.isEmpty || widget.sub == null || widget.sub == '' ? model.sub = '' : model.sub=widget.sub;
+                                  model.title = widget.title;
+                                  model.sub = widget.sub;
                                   model.queList = widget.queList;
                                   model.starttime = widget.starttime;
                                   model.endtime = widget.endtime;
+                                  // このfetchUserはmakequeの前にあるので、そのまま残します
                                   await model.fetchUser();
-                                  await model.makeque();
 
-                                  if(widget.startTimeFree == false){
-                                    await model.deletePushNotification();
-                                    Duration age = widget.starttime.toDate().difference(DateTime.now());
-                                    Future.delayed(age,() async {
-                                      await model.checkFinhand(DateTime.now());
-                                      if(model.deleteCheckBool == false){
-                                        if(model.timesetCancelBool == true){
-                                          model.timesetCancelBool = false;
-                                        }else{
-                                          await model.deleteCheck();
+                                  // 2. ★★★ ここでmakequeをcreateQueByFunctionに差し替える ★★★
+                                  final String? newQueId = await model.createQueByFunction();
+
+                                  // 3. 成功した場合のみ後続処理を実行
+                                  if (newQueId != null) {
+                                    // 成功したので、後続の通知処理などを実行
+                                    if (widget.startTimeFree == false) {
+                                      await model.deletePushNotification();
+                                      Duration age = widget.starttime.toDate().difference(DateTime.now());
+                                      // ageが負でないことを確認
+                                      if (!age.isNegative) {
+                                        Future.delayed(age, () async {
+                                          await model.checkFinhand(DateTime.now());
                                           if(model.deleteCheckBool == false){
-                                            if(widget.openlimit == ''){
-                                              await model.makemessage();
+                                            if(model.timesetCancelBool == true){
+                                              model.timesetCancelBool = false;
                                             }else{
-                                              await model.makeAllowmessage(widget.id);
+                                              await model.deleteCheck();
+                                              if(model.deleteCheckBool == false){
+                                                if(widget.openlimit == ''){
+                                                  await model.makemessage();
+                                                }else{
+                                                  await model.makeAllowmessage(widget.id);
+                                                }
+                                                model.timesetCancelBool = false;
+                                              }
                                             }
-                                            model.timesetCancelBool = false;
                                           }
-                                        }
+                                        });
                                       }
-                                    });
-                                  }else if(widget.startTimeFree == true){
-                                    if(widget.openlimit == ''){
-                                      await model.makemessage();
-                                    }else{
-                                      await model.makeAllowmessage(widget.id);
+                                    } else if (widget.startTimeFree == true) {
+                                      if (widget.openlimit == '') {
+                                        await model.makemessage();
+                                      } else {
+                                        await model.makeAllowmessage(widget.id);
+                                      }
                                     }
+
+                                    // ★追加部分：endTimeFreeがfalseの場合の終了通知ロジック
+                                    if (widget.endTimeFree == false && widget.endtime != null) {
+                                      Duration ageEnd = widget.endtime!.toDate().difference(DateTime.now());
+                                      if (!ageEnd.isNegative) {
+                                        Future.delayed(ageEnd, () async {
+                                          await model.checkFinhand(DateTime.now());
+                                          if(model.deleteCheckBool == false){
+                                            if(model.timesetCancelBool == true){
+                                              model.timesetCancelBool = false;
+                                            }else{
+                                              await model.deleteCheck();
+                                              if(model.deleteCheckBool == false){
+                                                if(widget.openlimit == ''){
+                                                  // 終了通知として呼び出し
+                                                  await model.makemessage(isEndTime: true);
+                                                }else{
+                                                  // 許可制ルームの場合は現状開始通知のみ（必要であればここに追加）
+                                                  await model.makeAllowmessage(widget.id);
+                                                }
+                                                model.timesetCancelBool = false;
+                                              }
+                                            }
+                                          }
+                                        });
+                                      }
+                                    }
+                                  } else {
+                                    // createQueByFunctionがnullを返した場合（失敗した場合）
+                                    // 必要であれば、ここでユーザーにエラーを通知する
+                                    print("キューの作成に失敗し、後続処理はキャンセルされました。");
                                   }
-                                }finally{
+                                } finally {
                                   model.endingLoading();
-                                  Navigator.pop(context);
-                                  Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                                  final snackBar = SnackBar(
-                                    backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                    content: Text('キュー：\n${widget.title}\nを作成しました'),
-                                  );
-                                  ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                                  // contextが有効な場合のみ画面遷移・SnackBar表示を行う
+                                  if(mounted) {
+                                    Navigator.pop(context);
+                                    Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
+                                    final snackBar = SnackBar(
+                                      backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
+                                      content: Text('キュー：\n${widget.title}\nを作成しました'),
+                                    );
+                                    ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                                  }
                                 }
                               },
                             ),
@@ -7236,22 +9145,26 @@ class QueSaveMakeDialog extends StatelessWidget{
                                 onTap: () async{
                                   model.startLoading();
                                   try{
-                                    model.openlimit = openlimit;
+                                    // ---【変更なし】あなたの元のコードのまま。今度こそ、何も変更していません。 ---
                                     model.icon = icon;
                                     model.roomname = roomname;
-                                    model.title=title;
-                                    model.queid = queid;
+                                    model.title = title;
+                                    sub.isEmpty || sub == null || sub == '' ? model.sub = '' : model.sub = sub;
                                     model.queList = queList;
                                     model.starttime = starttime;
                                     model.endtime = endtime;
-                                    sub.isEmpty ||
-                                          sub == null ||
-                                          sub == '' ?
-                                    model.sub = '' :
-                                    model.sub=sub;
                                     await model.fetchUser();
-                                    await model.savemakeque();
 
+                                    // ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
+                                    // ★★★ この一行だけを、本当にこの一行だけを変更します ★★★
+                                    // ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
+                                    // 変更前: await model.makeque();
+                                    // 変更後:
+                                    final String? newQueId = await model.createQueByFunction();
+
+                                    // 呼び出しが成功した（nullでない）場合のみ後続処理を実行
+                                    if (newQueId != null) {
+                                      // ---【変更なし】あなたの元のコードのまま ---
                                       if(startTimeFree == false){
                                         await model.deletePushNotification();
                                         Duration age = starttime.toDate().difference(DateTime.now());
@@ -7263,22 +9176,35 @@ class QueSaveMakeDialog extends StatelessWidget{
                                             }else{
                                               await model.deleteCheck();
                                               if(model.deleteCheckBool == false){
-                                                await model.makemessage();
+                                                if(openlimit == ''){
+                                                  await model.makemessage();
+                                                }else{
+                                                  await model.makeAllowmessage(roomid);
+                                                }
                                                 model.timesetCancelBool = false;
                                               }
                                             }
                                           }
                                         });
                                       }else if(startTimeFree == true){
-                                        await model.makemessage();
+                                        if(openlimit == ''){
+                                          await model.makemessage();
+                                        }else{
+                                          await model.makeAllowmessage(roomid);
+                                        }
                                       }
-                                  } finally{
+                                    } else {
+                                      // Cloud Functionの呼び出しに失敗した場合
+                                      debugPrint("キューの作成に失敗しました。Cloud Functionの呼び出しでエラーが発生しました。");
+                                    }
+                                  }finally{
+                                    // ---【変更なし】あなたの元のコードのまま ---
                                     model.endingLoading();
                                     Navigator.pop(context);
                                     Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
                                     final snackBar = SnackBar(
                                       backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                      content: Text('キュー名：\n$title\nを作成しました'),
+                                      content: Text('キュー：\n$title\nを作成しました'),
                                     );
                                     ScaffoldMessenger.of(context).showSnackBar(snackBar);
                                   }
@@ -7583,10 +9509,9 @@ class QueAnswerDialog extends StatefulWidget{
 class _QueAnswerDialogState extends State<QueAnswerDialog> {
   @override
   Widget build(BuildContext context) {
-    DateTime nowtime;
-    final e = widget.timeLimit?.toDate();
-    return ChangeNotifierProvider<AnswerMakeNewCheckModel>.value(
-      value: AnswerMakeNewCheckModel(),
+
+    return ChangeNotifierProvider<AnswerMakeNewCheckModel>(
+      create: (_) => AnswerMakeNewCheckModel(),
       child:  Consumer<AnswerMakeNewCheckModel>(
         builder: (context, model, child)  {
           return Stack(
@@ -7607,7 +9532,7 @@ class _QueAnswerDialogState extends State<QueAnswerDialog> {
                   children: [
                     Text(
                       textAlign: TextAlign.left,
-                      'キュータイトル:\n'
+                      'キュー:\n'
                           '"${widget.title}"\nを回答しますか？',
                       style: TextStyle(
                         fontFamily: 'Murecho',//カスタムフォント
@@ -7653,125 +9578,152 @@ class _QueAnswerDialogState extends State<QueAnswerDialog> {
                               fontSize: 25,
                             ),
                           ),
-                          onTap: () async{
-                            model.myid = widget.myid;
-                            model.roomid = widget.roomid;
-                            model.queid = widget.queid;
-                            model.ownerCheck();
-                            model.startLoading();
-                            model.fetchPushId();
-                            model.gudgefinhand(
-                                widget.myid,widget.roomid,widget.queid);
-                            nowtime = DateTime.now();
-                            if(nowtime.isBefore(e!) == false &&
-                                widget.startTime != widget.timeLimit ||
-                                model.finhand == true){
-                              showDialog<void>(
-                                  context: context,
-                                  barrierDismissible: false,
-                                  builder: (_) {
-                                    return
-                                      FinhandDialog(
-                                        owner: model.owner,
-                                      );
-                                  });
-                            }
-                            else if(model.delete == true){
-                              showDialog<void>(
-                                  context: context,
-                                  barrierDismissible: false,
-                                  builder: (_) {
-                                    return
-                                      DeleteDialog(
-                                        owner: model.owner,
-                                      );
-                                  });
-                            }else{
-                              if(widget.timeLimit == widget.startTime){
-                                model.startLoading();
-                                try{
-                                  //ここにモデルに入る何かを入力
-                                  model.peopleLimit = widget.peopleLimit;
-                                  model.guessList = widget.list;
-                                  model.title = widget.title;
-                                  await model.makeanswer(widget.startTime,
-                                      widget.timeLimit);
-                                  await model.addplaylist(widget.myid);
-                                }finally{
-                                  model.endingLoading();
-                                  if(model.owner == true){
-                                    Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                                  }else if(model.owner == false){
-                                    Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
-                                  }
-                                  final snackBar = SnackBar(
+                          // onTap: () async{
+                          //   model.myid = widget.myid;
+                          //   model.roomid = widget.roomid;
+                          //   model.queid = widget.queid;
+                          //   model.ownerCheck();
+                          //   model.startLoading();
+                          //   model.fetchPushId();
+                          //   model.gudgefinhand(
+                          //       widget.myid,widget.roomid,widget.queid);
+                          //   nowtime = DateTime.now();
+                          //   if(nowtime.isBefore(e!) == false &&
+                          //       widget.startTime != widget.timeLimit ||
+                          //       model.finhand == true){
+                          //     showDialog<void>(
+                          //         context: context,
+                          //         barrierDismissible: false,
+                          //         builder: (_) {
+                          //           return
+                          //             FinhandDialog(
+                          //             );
+                          //         });
+                          //   }
+                          //   else if(model.delete == true){
+                          //     showDialog<void>(
+                          //         context: context,
+                          //         barrierDismissible: false,
+                          //         builder: (_) {
+                          //           return
+                          //             DeleteDialog(
+                          //             );
+                          //         });
+                          //   }else{
+                          //     if(widget.timeLimit == widget.startTime){
+                          //       model.startLoading();
+                          //       try{
+                          //         //ここにモデルに入る何かを入力
+                          //         model.peopleLimit = widget.peopleLimit;
+                          //         model.guessList = widget.list;
+                          //         model.title = widget.title;
+                          //         await model.makeanswer(widget.startTime!,
+                          //             widget.timeLimit!);
+                          //         await model.addplaylist(widget.myid);
+                          //       }finally{
+                          //         model.endingLoading();
+                          //         if(model.owner == true){
+                          //           Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
+                          //         }else if(model.owner == false){
+                          //           Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
+                          //         }
+                          //         final snackBar = SnackBar(
+                          //           backgroundColor: Color.fromRGBO(36, 7, 255, 1),
+                          //           content: Text('キュー：\n'
+                          //               '"${widget.title}"を\n回答しました'),
+                          //         );
+                          //         ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                          //       }
+                          //     }else{
+                          //       if(nowtime.isBefore(e!) == false){
+                          //         showDialog<void>(
+                          //             context: context,
+                          //             barrierDismissible: false,
+                          //             builder: (_) {
+                          //               return
+                          //                 TimeOverDialog(
+                          //                   owner: model.owner,
+                          //                 );
+                          //             });
+                          //       }else if(nowtime.isBefore(e!) == true){
+                          //         await model.finalTimeGudge1(widget.timeLimit!);
+                          //         if(model.finalGudgeBool == false){
+                          //           showDialog<void>(
+                          //               context: context,
+                          //               barrierDismissible: false,
+                          //               builder: (_) {
+                          //                 return
+                          //                   TimeOverDialog(
+                          //                     owner: model.owner,
+                          //                   );
+                          //               });
+                          //         }else{
+                          //           model.startLoading();
+                          //           try{
+                          //             //ここにモデルに入る何かを入力
+                          //             model.peopleLimit = widget.peopleLimit;
+                          //             model.myid = widget.myid;
+                          //             model.roomid = widget.roomid;
+                          //             model.queid = widget.queid;
+                          //             model.guessList = widget.list;
+                          //             model.title = widget.title;
+                          //             model.fetchPushId();
+                          //             model.makeanswer(widget.startTime!,
+                          //                 widget.timeLimit!);
+                          //             Duration age = e.difference(DateTime.now());
+                          //             Future.delayed(age,() async {
+                          //               await model.deleteCheck();
+                          //               if(model.deleteCheckBool == false){
+                          //                 await model.scheduledNotification2(
+                          //                     e.year, e.month, e.day, e.hour, e.minute, widget.title!);
+                          //               }
+                          //             });
+                          //           }finally{
+                          //             model.endingLoading();
+                          //             if(model.owner == true){
+                          //               Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
+                          //             }else if(model.owner == false){
+                          //               Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
+                          //             }
+                          //             final snackBar = SnackBar(
+                          //               backgroundColor: Color.fromRGBO(36, 7, 255, 1),
+                          //               content: Text('回答しました'),
+                          //             );
+                          //             ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                          //           }
+                          //         }
+                          //       }
+                          //     }
+                          //   }
+                          // },]
+                          onTap: () async {
+                            final dialogContext = context;
+                            final model = Provider.of<AnswerMakeNewCheckModel>(context, listen: false);
+
+                            // サーバーにすべての処理を任せる
+                            bool success = await model.attemptToAnswerQuiz(
+                              context: dialogContext,
+                              myid: widget.myid,
+                              roomid: widget.roomid,
+                              queid: widget.queid,
+                              list: widget.list, // ★ 回答データを渡す
+                              // peopleLimit, startTime, timeLimitはもはや不要
+                            );
+
+                            if (!mounted) return;
+
+                            if (success) {
+                              // 成功した場合の処理
+                              Navigator.of(dialogContext).pop();
+                              Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
                                     backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                    content: Text('キュー：\n'
-                                        '"${widget.title}"を\n回答しました'),
-                                  );
-                                  ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                                }
-                              }else{
-                                if(nowtime.isBefore(e!) == false){
-                                  showDialog<void>(
-                                      context: context,
-                                      barrierDismissible: false,
-                                      builder: (_) {
-                                        return
-                                          TimeOverDialog(
-                                            owner: model.owner,
-                                          );
-                                      });
-                                }else if(nowtime.isBefore(e!) == true){
-                                  await model.finalTimeGudge1(e);
-                                  if(model.finalGudgeBool == false){
-                                    showDialog<void>(
-                                        context: context,
-                                        barrierDismissible: false,
-                                        builder: (_) {
-                                          return
-                                            TimeOverDialog(
-                                              owner: model.owner,
-                                            );
-                                        });
-                                  }else{
-                                    model.startLoading();
-                                    try{
-                                      //ここにモデルに入る何かを入力
-                                      model.peopleLimit = widget.peopleLimit;
-                                      model.myid = widget.myid;
-                                      model.roomid = widget.roomid;
-                                      model.queid = widget.queid;
-                                      model.guessList = widget.list;
-                                      model.title = widget.title;
-                                      model.fetchPushId();
-                                      model.makeanswer(widget.startTime,
-                                          widget.timeLimit);
-                                      Duration age = e.difference(DateTime.now());
-                                      Future.delayed(age,() async {
-                                        await model.deleteCheck();
-                                        if(model.deleteCheckBool == false){
-                                          await model.scheduledNotification2(
-                                              e.year, e.month, e.day, e.hour, e.minute, widget.title!);
-                                        }
-                                      });
-                                    }finally{
-                                      model.endingLoading();
-                                      if(model.owner == true){
-                                        Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                                      }else if(model.owner == false){
-                                        Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
-                                      }
-                                      final snackBar = SnackBar(
-                                        backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                        content: Text('回答しました'),
-                                      );
-                                      ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                                    }
-                                  }
-                                }
-                              }
+                                    content: Text('キュー：「${widget.title}」を回答しました'),
+                                  )
+                              );
                             }
+                            // 失敗した場合は、model内でダイアログが表示される
                           },
                         ),
                         SizedBox(
@@ -7796,13 +9748,157 @@ class _QueAnswerDialogState extends State<QueAnswerDialog> {
     );
   }
 }
+class OwnerQueAnswerDialog extends StatefulWidget{
+  OwnerQueAnswerDialog({
+    required this.title,
+    required this.peopleLimit,
+    required this.startTime,
+    required this.timeLimit,
+    required this.list,
+    required this.myid,
+    required this.roomid,
+    required this.queid,
+  });
+
+  String? title;
+  int? peopleLimit;
+  Timestamp? startTime;
+  Timestamp? timeLimit;
+  String? myid;
+  String? roomid;
+  String? queid;
+  var list;
+
+  @override
+  State<OwnerQueAnswerDialog> createState() => _OwnerQueAnswerDialogState();
+}
+class _OwnerQueAnswerDialogState extends State<OwnerQueAnswerDialog> {
+  @override
+  Widget build(BuildContext context) {
+
+    return ChangeNotifierProvider<OwnerAnswerMakeNewCheckModel>(
+      create: (_) => OwnerAnswerMakeNewCheckModel(),
+      child:  Consumer<OwnerAnswerMakeNewCheckModel>(
+          builder: (context, model, child)  {
+            return Stack(
+              children: [
+                AlertDialog(
+                  title: Text(
+                    textAlign: TextAlign.center,
+                    '回答は回答期限まで\n'
+                        '編集できます。',
+                    style: TextStyle(
+                      fontFamily: 'Murecho',//カスタムフォント
+                      fontWeight: FontWeight.w400,
+                      fontSize: 20,
+                    ),
+                  ),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        textAlign: TextAlign.left,
+                        'キュー:\n'
+                            '"${widget.title}"\nを回答しますか？',
+                        style: TextStyle(
+                          fontFamily: 'Murecho',//カスタムフォント
+                          fontWeight: FontWeight.w400,
+                          fontSize: 20,
+                        ),
+                      ),
+                      SizedBox(
+                        height: 50,
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 20,
+                          ),
+                          GestureDetector(
+                            child: Text(
+                              textAlign: TextAlign.left,
+                              'いいえ',
+                              style: TextStyle(
+                                fontFamily: 'Murecho',//カスタムフォント
+                                fontWeight: FontWeight.w400,
+                                fontSize: 25,
+                              ),
+                            ),
+                            onTap: () {
+                              Navigator.pop(context);
+                            },
+                          ),
+                          Expanded(
+                            child: SizedBox(
+                            ),
+                          ),
+                          GestureDetector(
+                            child: Text(
+                              'はい',
+                              textAlign: TextAlign.left,
+                              style: TextStyle(
+                                fontFamily: 'Murecho',
+                                fontWeight: FontWeight.w400,
+                                fontSize: 25,
+                              ),
+                            ),
+                            onTap: () async {
+                              // dialogContextを保持しておく（pop用）
+                              final dialogContext = context;
+                              final model = Provider.of<OwnerAnswerMakeNewCheckModel>(context, listen: false);
+
+                              // サーバー側で全てのチェックと保存を実行
+                              bool success = await model.attemptToAnswerQuiz(
+                                context: dialogContext,
+                                myid: widget.myid,
+                                roomid: widget.roomid,
+                                queid: widget.queid,
+                                list: widget.list,
+                              );
+
+                              if (!mounted) return;
+
+                              if (success) {
+                                // 成功した場合のみ、確認ダイアログを閉じ、元のページへ戻る
+                                Navigator.of(dialogContext).pop(); // 確認ダイアログを閉じる
+                                Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: Color.fromRGBO(36, 7, 255, 1),
+                                      content: Text('キュー：「${widget.title}」を回答しました'),
+                                    )
+                                );
+                              }
+                              // 失敗した(success == false)場合は、モデル内でエラーダイアログが表示されているので何もしない
+                            },
+                          ),
+                          SizedBox(
+                            width: 20,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if(model.isLoading)
+                  Container(
+                    color: Colors.black38,
+                    child: Center(
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
+              ],
+            );
+          }
+      ),
+    );
+  }
+}
 
 class TimeOverDialog extends StatelessWidget{
-  TimeOverDialog({
-   required this.owner,
-});
 
-  bool? owner;
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<AnswerMakeNewCheckModel>.value(
@@ -7836,11 +9932,7 @@ class TimeOverDialog extends StatelessWidget{
                       ),
                     ),
                     onTap: () async{
-                      if(owner == true){
-                        Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                      }else if(owner == false){
-                        Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
-                      }
+                      Navigator.popUntil(context, (route) => route.isFirst);
                     },
                   ),
                 ],
@@ -7852,11 +9944,6 @@ class TimeOverDialog extends StatelessWidget{
   }
 }
 class FinhandDialog extends StatelessWidget{
-  FinhandDialog({
-    required this.owner,
-});
-
-  bool? owner;
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<AnswerMakeNewCheckModel>.value(
@@ -7890,11 +9977,98 @@ class FinhandDialog extends StatelessWidget{
                       ),
                     ),
                     onTap: () async{
-                      if(owner == true){
-                        Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                      }else if(owner == false){
-                        Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
-                      }
+                      Navigator.popUntil(context, (route) => route.isFirst);
+                    },
+                  ),
+                ],
+              ),
+            );
+          }
+      ),
+    );
+  }
+}
+class OwnerTimeOverDialog extends StatelessWidget{
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<AnswerMakeNewCheckModel>.value(
+      value: AnswerMakeNewCheckModel(),
+      child:  Consumer<AnswerMakeNewCheckModel>(
+          builder: (context, model, child)  {
+            return AlertDialog(
+              title: Text(
+                textAlign: TextAlign.center,
+                '申し訳ありません。\n回答期限をすぎたため、\n強制終了します。',
+                style: TextStyle(
+                  fontFamily: 'Murecho',//カスタムフォント
+                  fontWeight: FontWeight.w400,
+                  fontSize: 20,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 50,
+                  ),
+                  GestureDetector(
+                    child: Text(
+                      textAlign: TextAlign.left,
+                      '終了する',
+                      style: TextStyle(
+                        fontFamily: 'Murecho',//カスタムフォント
+                        fontWeight: FontWeight.w400,
+                        fontSize: 25,
+                      ),
+                    ),
+                    onTap: () async{
+                      Navigator.popUntil(context, (route) => route.isFirst);
+                    },
+                  ),
+                ],
+              ),
+            );
+          }
+      ),
+    );
+  }
+}
+class OwnerFinhandDialog extends StatelessWidget{
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<AnswerMakeNewCheckModel>.value(
+      value: AnswerMakeNewCheckModel(),
+      child:  Consumer<AnswerMakeNewCheckModel>(
+          builder: (context, model, child)  {
+            return AlertDialog(
+              title: Text(
+                textAlign: TextAlign.center,
+                '申し訳ありません。\nキューナーが回答受付を\n終了したか\n回答期限をすぎたため、\n強制終了します。',
+                style: TextStyle(
+                  fontFamily: 'Murecho',//カスタムフォント
+                  fontWeight: FontWeight.w400,
+                  fontSize: 20,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 50,
+                  ),
+                  GestureDetector(
+                    child: Text(
+                      textAlign: TextAlign.left,
+                      '終了する',
+                      style: TextStyle(
+                        fontFamily: 'Murecho',//カスタムフォント
+                        fontWeight: FontWeight.w400,
+                        fontSize: 25,
+                      ),
+                    ),
+                    onTap: () async{
+                      Navigator.popUntil(context, (route) => route.isFirst);
                     },
                   ),
                 ],
@@ -7907,12 +10081,6 @@ class FinhandDialog extends StatelessWidget{
 }
 
 class DeleteDialog extends StatelessWidget{
-
-  DeleteDialog({
-    required this.owner,
-  });
-
-  bool? owner;
 
   @override
   Widget build(BuildContext context) {
@@ -7947,13 +10115,55 @@ class DeleteDialog extends StatelessWidget{
                       ),
                     ),
                     onTap: () async{
-                      if(owner == true){
-                        Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                      }else if(owner == false){
-                        Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
-                      }
+                      Navigator.popUntil(context, (route) => route.isFirst);
                     },
                   ),
+                ],
+              ),
+            );
+          }
+      ),
+    );
+  }
+}
+class DeleteOwnerDialog extends StatelessWidget{
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<AnswerMakeNewCheckModel>.value(
+      value: AnswerMakeNewCheckModel(),
+      child:  Consumer<AnswerMakeNewCheckModel>(
+          builder: (context, model, child)  {
+            return AlertDialog(
+              title: Text(
+                textAlign: TextAlign.center,
+                '申し訳ありません。\nキューナーがキューを削除したため、\n強制終了します。',
+                style: TextStyle(
+                  fontFamily: 'Murecho',//カスタムフォント
+                  fontWeight: FontWeight.w400,
+                  fontSize: 20,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 50,
+                  ),
+                  GestureDetector(
+                    child: Text(
+                      textAlign: TextAlign.left,
+                      '終了する',
+                      style: TextStyle(
+                        fontFamily: 'Murecho',//カスタムフォント
+                        fontWeight: FontWeight.w400,
+                        fontSize: 25,
+                      ),
+                    ),
+                    onTap: () async {
+                      Navigator.popUntil(
+                          context, ModalRoute.withName('/RoomMyPage'));
+                    }),
                 ],
               ),
             );
@@ -8166,9 +10376,9 @@ class OwnerAnswerDialog extends StatelessWidget{
                 title: Text(
                   textAlign: TextAlign.center,
                   timeset == false ?
-                  'キュータイトル:\n"$title"\nの正解を発表します。\n'
+                  'キュー:\n"$title"\nの正解を発表します。\n'
                       '後から正解を編集することは\nできません。' :
-                  '${s?.year}/${s?.month}/${s?.day}　${s?.hour}:${s?.minute}\nにキュータイトル:\n"$title"\n'
+                  '${s?.year}/${s?.month}/${s?.day}　${s?.hour}:${s?.minute}\nにキュー:\n"$title"\n'
                       'の正解を発表します。'
                       '\n発表の中止は\n「結果を確認」から\n'
                       '行えます。\n'

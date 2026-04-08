@@ -100,12 +100,14 @@ class MyCheckModel extends ChangeNotifier {
         dataCount -= 1;
         final uid = FirebaseAuth.instance.currentUser!.uid;
 
-        final doc2 = FirebaseFirestore.instance.
-        collection('users').doc(uid);
-        await doc2.set({
+        final shardId = (DateTime.now().millisecond % 10).toString(); // 簡易的なランダム
+        final myShardRef = FirebaseFirestore.instance
+            .collection('users').doc(uid)
+            .collection('shards').doc(shardId);
+
+        await myShardRef.set({
           'checkNumber': FieldValue.increment(-1),
-        },
-          SetOptions(merge: true),);
+        }, SetOptions(merge: true));
 
         final followSnapshot =
         await FirebaseFirestore.instance.collection('users').doc(uid).
@@ -160,19 +162,26 @@ class MyCheckModel extends ChangeNotifier {
   }
 
   Future fetchDataList(id) async {
-    final snapshot =
-    await FirebaseFirestore.instance
-        .collection('users').doc(id).get();
+    final snapshot = await FirebaseFirestore.instance.collection('users').doc(id).get();
+    final data = snapshot.data();
+    if (data == null) return;
 
-      final data = snapshot.data();
-      final Timestamp? time = data!['date'];
+    int totalCheck = 0;
+    int totalChecker = 0;
+    final shardSnapshots = await FirebaseFirestore.instance
+        .collection('users').doc(id).collection('shards').get();
+
+    for (var doc in shardSnapshots.docs) {
+      totalCheck += (doc.data()['checkNumber'] as num? ?? 0).toInt();
+      totalChecker += (doc.data()['checkerNumber'] as num? ?? 0).toInt();
+    }
+
+      final Timestamp? time = data['date'];
       final s = time?.toDate();
       final date = '${s?.year}/${s?.month}/${s?.day} ${s?.hour}:${s?.minute}';
       final String email = 'email';
       final String name = data['name'];
       final String username = data['username'];
-      final int checkNumber = data['checkNumber'];
-      final int checkerNumber = data['checkerNumber'];
       final String sub = data['sub'];
       final String url1 = data['url1'];
       final String url2 = data['url2'];
@@ -184,8 +193,8 @@ class MyCheckModel extends ChangeNotifier {
         'email':email,
         'name':name,
         'username':username,
-        'checkNumber':checkNumber,
-        'checkerNubber':checkerNumber,
+        'checkNumber': totalCheck,
+        'checkerNubber': totalChecker,
         'sub':sub,
         'url1':url1,
         'url2':url2,

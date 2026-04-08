@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:qganizer/domain/answerinfo.dart';
 import 'package:qganizer/domain/quecontentinfo.dart';
 
-class AnswerCheckModel extends ChangeNotifier{
+class AnswerOwnerCheckModel extends ChangeNotifier{
 
-  AnswerCheckModel({
+  AnswerOwnerCheckModel({
     required this.myid,
     required this.roomid,
     required this.queid,

@@ -104,14 +104,14 @@ class PlayerCheckModel extends ChangeNotifier {
     if (idList.isNotEmpty) {
       for (String id in idList) {
         dataCount -= 1;
-        final uid = FirebaseAuth.instance.currentUser!.uid;
+        final shardId = (DateTime.now().millisecond % 10).toString();
+        final shardRef = FirebaseFirestore.instance
+            .collection('users').doc(this.id)
+            .collection('shards').doc(shardId);
 
-        final doc2 = FirebaseFirestore.instance.
-        collection('users').doc(this.id);
-        await doc2.set({
+        await shardRef.set({
           'checkNumber': FieldValue.increment(-1),
-        },
-          SetOptions(merge: true),);
+        }, SetOptions(merge: true));
 
         final followSnapshot =
         await FirebaseFirestore.instance.collection('users').doc(this.id).
@@ -174,14 +174,23 @@ class PlayerCheckModel extends ChangeNotifier {
         .collection('users').doc(id).get();
 
     final data = snapshot.data();
-    final Timestamp? time = data!['date'];
+    if (data == null) return;
+
+    int totalCheck = 0;
+    int totalChecker = 0;
+    final shardSnapshots = await FirebaseFirestore.instance
+        .collection('users').doc(id).collection('shards').get();
+
+    for (var doc in shardSnapshots.docs) {
+      totalCheck += (doc.data()['checkNumber'] as num? ?? 0).toInt();
+      totalChecker += (doc.data()['checkerNumber'] as num? ?? 0).toInt();
+    }
+
+    final Timestamp? time = data['date'];
     final s = time?.toDate();
     final date = '${s?.year}/${s?.month}/${s?.day} ${s?.hour}:${s?.minute}';
-    final String email = 'email';
     final String name = data['name'];
     final String username = data['username'];
-    final int checkNumber = data['checkNumber'];
-    final int checkerNumber = data['checkerNumber'];
     final String sub = data['sub'];
     final String url1 = data['url1'];
     final String url2 = data['url2'];
@@ -190,11 +199,10 @@ class PlayerCheckModel extends ChangeNotifier {
     list.add({
       'id': id,
       'date': date,
-      'email': email,
       'name': name,
       'username': username,
-      'checkNumber': checkNumber,
-      'checkerNubber': checkerNumber,
+      'checkNumber': totalCheck,
+      'checkerNubber': totalChecker,
       'sub': sub,
       'url1': url1,
       'url2': url2,

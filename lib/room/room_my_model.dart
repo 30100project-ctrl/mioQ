@@ -9,7 +9,7 @@ import 'package:qganizer/domain/yourrankinfo.dart';
 class RoomMyModel extends ChangeNotifier{
 
   RoomMyModel({
-  required this.id,
+    required this.id,
   });
   final String id;
 
@@ -61,6 +61,9 @@ class RoomMyModel extends ChangeNotifier{
   bool? requestBool;
   bool? myNowBool;
 
+  bool isLoadingMore = false;
+  bool hasMore = true;
+
   var lastDoc;
   String? lastId;
   void startLoading(){
@@ -71,21 +74,48 @@ class RoomMyModel extends ChangeNotifier{
     isLoading = false;
   }
 
-  Future<void> initializeData() async { // 初期化処理をまとめる
-    isLoading = true;
-    notifyListeners(); // 初期ローディング開始を通知
-    try {
-      await getNowTime(); // まずサーバー時刻を取得
-      await fetchUser();    // 次にユーザー情報を取得
-      await fetchQueList(id); // 最後にキューリストを取得 (この中で各アイテムのNewOrNowも解決できると理想)
-    } catch (e) {
-      // エラーハンドリング
-      print('Error initializing data: $e');
-    } finally {
-      isLoading = false;
-      notifyListeners(); // 全ての初期化完了を通知
-    }
+  bool _isDisposed = false;
 
+  @override
+  void dispose() {
+    _isDisposed = true; // モデルが破棄される際にフラグを立てる
+    super.dispose();
+  }
+
+  // ★★★★★【修正点 2】★★★★★
+  // 安全に `notifyListeners` を呼び出すためのヘルパーメソッドを作成します。
+  void _safeNotifyListeners() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+
+  Future<void> initializeData() async {
+    isLoading = true;
+    _safeNotifyListeners();
+
+    try {
+      await getNowTime();
+      // ★★★★★【最終・完全・決定版修正】★★★★★
+      // 各非同期処理の後に、モデルが破棄されていないかチェックします。
+      // もし破棄されていれば、後続の処理を中断してメソッドを抜けます。
+      if (_isDisposed) return;
+
+      await fetchUser();
+      if (_isDisposed) return;
+      await fetchQueList(id);
+
+    } catch (e) {
+      if (!_isDisposed) {
+        print('Error initializing data: $e');
+      }
+    } finally {
+      if (!_isDisposed) {
+        isLoading = false;
+        _safeNotifyListeners();
+      }
+    }
   }
 
   Future getNowTime() async{
@@ -129,18 +159,12 @@ class RoomMyModel extends ChangeNotifier{
       return 'new'; // ユーザーがいない場合はデフォルトで 'new' (またはエラー処理)
     }
 
-    // openLimit に対する処理 (allowQueRequestFetch) はオプション。
-    // new/now の判定に直接必要なければ、ここでは一旦除外してシンプルに。
-    // if (openLimit != null && openLimit.isNotEmpty) {
-    //   await allowQueRequestFetch(homeid, roomid, queId); // この関数の役割と戻り値も要確認
-    // }
-
     try {
       final docSnapshot = await FirebaseFirestore.instance
           .collection('users')
-          .doc(uid) // homeid はモデルのプロパティとしてアクセス
+          .doc(uid) // 主催者のUID
           .collection('hostRoom')
-          .doc(id) // roomid はモデルのプロパティとしてアクセス
+          .doc(id) // ルームID
           .collection('que')
           .doc(queId)
           .collection('answeredUsers')
@@ -154,8 +178,23 @@ class RoomMyModel extends ChangeNotifier{
       }
     } catch (e) {
       print('Error in determineNewOrNowStatus for queId $queId: $e');
-      return 'new'; // エラー時はデフォルトで 'new' (または適切なエラーハンドリング)
+      return 'new';
     }
+  }
+
+  // ★ 修正：分散カウンターから合計人数を算出する内部メソッド
+  Future<int> _getShardCount(String queId) async {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    int total = 0;
+    final shardSnapshots = await FirebaseFirestore.instance
+        .collection('users').doc(uid)
+        .collection('hostRoom').doc(id)
+        .collection('que').doc(queId)
+        .collection('shards').get();
+    for (var doc in shardSnapshots.docs) {
+      total += (doc.data()['peopleCount'] as num? ?? 0).toInt();
+    }
+    return total;
   }
 
   Future fetchUser() async{
@@ -186,35 +225,35 @@ class RoomMyModel extends ChangeNotifier{
     await FirebaseFirestore.instance.collection('users').doc(uid)
         .collection('hostRoom').doc(id).collection('rank')
         .orderBy('now',descending: true).limit(1).get();
-      List<RankInfo>? rankinfo = rankSnapshots.docs.map((DocumentSnapshot document) {
+    List<RankInfo>? rankinfo = rankSnapshots.docs.map((DocumentSnapshot document) {
 
-        Map<String, dynamic> data = document.data() as Map<String, dynamic>;
-        final Map<String, dynamic> makerank =  data['makerank'];
-        rankid = makerank['id'];
-        rankplan = makerank['plan'];
-        ranknow = makerank['now'];
-        rankname = makerank['rankname'];
-        rankInfoList.add({
-          'id': makerank['id'],
-          'openmode': makerank['openmode'],
-          'openlimit': makerank['openlimit'],
-          'plan':makerank['plan'],
-          'rankPassword': makerank['rankPaasword'],
-          'rankname':makerank['rankname'],
-          'now':makerank['now'],
-        });
-        return RankInfo(
-          makerank['id'],
-          makerank['openmode'],
-          makerank['openlimit'],
-          makerank['plan'],
-          makerank['rankPaasword'],
-          makerank['rankname'],
-          makerank['now'],
-        );
-      }).toList();
-      this.rankinfo = rankinfo;
-       endingLoading();
+      Map<String, dynamic> data = document.data() as Map<String, dynamic>;
+      final Map<String, dynamic> makerank =  data['makerank'];
+      rankid = makerank['id'];
+      rankplan = makerank['plan'];
+      ranknow = makerank['now'];
+      rankname = makerank['rankname'];
+      rankInfoList.add({
+        'id': makerank['id'],
+        'openmode': makerank['openmode'],
+        'openlimit': makerank['openlimit'],
+        'plan':makerank['plan'],
+        'rankPassword': makerank['rankPaasword'],
+        'rankname':makerank['rankname'],
+        'now':makerank['now'],
+      });
+      return RankInfo(
+        makerank['id'],
+        makerank['openmode'],
+        makerank['openlimit'],
+        makerank['plan'],
+        makerank['rankPaasword'],
+        makerank['rankname'],
+        makerank['now'],
+      );
+    }).toList();
+    this.rankinfo = rankinfo;
+    endingLoading();
 
   }
 
@@ -230,16 +269,16 @@ class RoomMyModel extends ChangeNotifier{
       lastDoc = null; // lastDoc もリセット
     }
 
-      final uid2 = FirebaseAuth.instance.currentUser!.uid;
-      final QuerySnapshot<Map<String, dynamic>> snapshot2 =
-      await FirebaseFirestore.instance
-          .collection('users').doc(uid2)
-          .collection('hostRoom').doc(id)
-          .collection('que')
-          .orderBy('date', descending: true)
-          .where('delete',isEqualTo: false)
-          .limit(startLimitCount!)
-          .get();
+    final uid2 = FirebaseAuth.instance.currentUser!.uid;
+    final QuerySnapshot<Map<String, dynamic>> snapshot2 =
+    await FirebaseFirestore.instance
+        .collection('users').doc(uid2)
+        .collection('hostRoom').doc(id)
+        .collection('que')
+        .orderBy('date', descending: true)
+        .where('delete',isEqualTo: false)
+        .limit(startLimitCount!)
+        .get();
 
 
     final List<Future<Map<String, dynamic>>> futureListItems = snapshot2.docs.map((DocumentSnapshot document) async {
@@ -249,6 +288,8 @@ class RoomMyModel extends ChangeNotifier{
       final String id = data['id'];
       final String? openLimit = makeque['openlimit']; // openlimit を取得
 
+      // ★ 修正：分散カウンターから最新の参加人数を取得
+      final int latestPeopleCount = await _getShardCount(id);
       // 各アイテムの new/now ステータスを決定
       final String newOrNowStatus = await determineNewOrNowStatus(id, openLimit);
 
@@ -265,7 +306,8 @@ class RoomMyModel extends ChangeNotifier{
         'openlimit': openLimit,
         'plan': '',
         'queCount': makeque['queCount'],
-        'peopleCount': makeque['peopleCount'],
+        'peopleCount': latestPeopleCount, // ★ 修正
+        'peopleLimit': makeque['peopleLimit'], // ★ 修正
         'cap': makeque['cap'],
         'fin': data['fin'],
         'finhand': makeque['finhand'],
@@ -304,24 +346,24 @@ class RoomMyModel extends ChangeNotifier{
       );
     }).toList();
     notifyListeners();
-      if(snapshot2.docs.isNotEmpty){
-        lastDoc = snapshot2.docs.last;
-      }
+    if(snapshot2.docs.isNotEmpty){
+      lastDoc = snapshot2.docs.last;
+    }
 
-      await FirebaseFirestore.instance
-          .collection('users').doc(uid2)
-          .collection('hostRoom').doc(id)
-          .collection('que')
-          .orderBy('date', descending: true)
-          .where('delete',isEqualTo: false)
-          .count().get().then((value) {
-            dataCount = value.count;
-      });
-      if(list.isEmpty){
-        queListNullCheck = true;
-      }
+    await FirebaseFirestore.instance
+        .collection('users').doc(uid2)
+        .collection('hostRoom').doc(id)
+        .collection('que')
+        .orderBy('date', descending: true)
+        .where('delete',isEqualTo: false)
+        .count().get().then((value) {
+      dataCount = value.count;
+    });
+    if(list.isEmpty){
+      queListNullCheck = true;
+    }
     notifyListeners();
-}
+  }
 
   Future fetchReQueList(id) async{
     final uid = FirebaseAuth.instance.currentUser!.uid;
@@ -340,6 +382,8 @@ class RoomMyModel extends ChangeNotifier{
       final String id = data['id'];
       final String? openLimit = makeque['openlimit']; // openlimit を取得
 
+      // ★ 修正：分散カウンターから最新の参加人数を取得
+      final int latestPeopleCount = await _getShardCount(id);
       // 各アイテムの new/now ステータスを決定
       final String newOrNowStatus = await determineNewOrNowStatus(id, openLimit);
 
@@ -356,7 +400,8 @@ class RoomMyModel extends ChangeNotifier{
         'openlimit': openLimit,
         'plan': '',
         'queCount': makeque['queCount'],
-        'peopleCount': makeque['peopleCount'],
+        'peopleCount': latestPeopleCount, // ★ 修正
+        'peopleLimit': makeque['peopleLimit'], // ★ 修正
         'cap': makeque['cap'],
         'fin': data['fin'],
         'finhand': makeque['finhand'],
@@ -399,40 +444,40 @@ class RoomMyModel extends ChangeNotifier{
       lastDoc = snapshot2.docs.last;
     }
     notifyListeners();
-    }
-    Future fetchRank(rankid) async{
-      final uid3 = FirebaseAuth.instance.currentUser!.uid;
-      makeRankList(rankid);
-      final Stream<QuerySnapshot<Map<String, dynamic>>> snapshot2 =
-      await FirebaseFirestore.instance
-          .collection('users').doc(uid3)
-          .collection('hostRoom').doc(id)
-          .collection('rank').doc(rankid)
-          .collection('rankList')
-          .orderBy('point', descending: true).limit(3).snapshots();
+  }
+  Future fetchRank(rankid) async{
+    final uid3 = FirebaseAuth.instance.currentUser!.uid;
+    makeRankList(rankid);
+    final Stream<QuerySnapshot<Map<String, dynamic>>> snapshot2 =
+    await FirebaseFirestore.instance
+        .collection('users').doc(uid3)
+        .collection('hostRoom').doc(id)
+        .collection('rank').doc(rankid)
+        .collection('rankList')
+        .orderBy('point', descending: true).limit(3).snapshots();
 
-      snapshot2.listen((snapshot) {
-        List<YourRankInfo>? yourrankinfo = snapshot.docs.map((DocumentSnapshot document) {
+    snapshot2.listen((snapshot) {
+      List<YourRankInfo>? yourrankinfo = snapshot.docs.map((DocumentSnapshot document) {
 
-          Map<String, dynamic> data = document.data() as Map<String, dynamic>;
-          final Map<String, dynamic> yourrank =  data['yourrank'];
-          final int? point = data['point'];
-          rank += 1;
-          rankList.add({
-            'point': point,
-            'id': yourrank['id'],
-            'name': yourrank['name'],
-            'rank': rank
-          });
-          return YourRankInfo(
-              point,yourrank['id'],yourrank['name'],rank
-          );
-        }).toList();
-        this.yourrankinfo = yourrankinfo;
-        rank = 0;
-      });
-      notifyListeners();
-    }
+        Map<String, dynamic> data = document.data() as Map<String, dynamic>;
+        final Map<String, dynamic> yourrank =  data['yourrank'];
+        final int? point = data['point'];
+        rank += 1;
+        rankList.add({
+          'point': point,
+          'id': yourrank['id'],
+          'name': yourrank['name'],
+          'rank': rank
+        });
+        return YourRankInfo(
+            point,yourrank['id'],yourrank['name'],rank
+        );
+      }).toList();
+      this.yourrankinfo = yourrankinfo;
+      rank = 0;
+    });
+    notifyListeners();
+  }
   Future makeRankList(rankid)async{
     final uid4 = FirebaseAuth.instance.currentUser!.uid;
     final Stream<QuerySnapshot<Map<String, dynamic>>> snapshot2 =
@@ -477,7 +522,7 @@ class RoomMyModel extends ChangeNotifier{
       }
     });
     notifyListeners();
-  //  これ消したらvisible行かれて見えなくなるから絶対消すな
+    //  これ消したらvisible行かれて見えなくなるから絶対消すな
   }
 
 }

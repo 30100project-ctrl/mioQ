@@ -7,762 +7,1626 @@
  * See a full list of supported triggers at https://firebase.google.com/docs/functions
  */
 
-const {onRequest} = require("firebase-functions/v2/https");
-const {onDocumentCreated} = require("firebase-functions/v2/firestore");
-const {onCall, HttpsError} = require("firebase-functions/v2/https");
-const functions = require('firebase-functions');
-const admin = require("firebase-admin");
-const {logger}= require("firebase-functions/v2");
-const {getDatabase} = require("firebase-admin/database");
-const {onSchedule} = require("firebase-functions/v2/scheduler");
-const { getFirestore } = require("firebase-admin/firestore");
-const { getMessaging } = require("firebase-admin/messaging");
-const { initializeApp } = require("firebase-admin/app"); // admin SDKの初期化方法も少し変わることがある
-const nodemailer = require("nodemailer");
-const crypto = require('crypto'); // For generating secure tokens
+   /**
+    * Import function triggers from their respective submodules:
+    *
+    * const {onCall} = require("firebase-functions/v2/https");
+    * const {onDocumentWritten} = require("firebase-functions/v2/firestore");
+    *
+    * See a full list of supported triggers at https://firebase.google.com/docs/functions
+    */
 
-admin.initializeApp();
+   const {onRequest} = require("firebase-functions/v2/https");
+   const {onDocumentCreated} = require("firebase-functions/v2/firestore");
+   const {onCall, HttpsError} = require("firebase-functions/v2/https");
+   const functions = require('firebase-functions');
+   const admin = require("firebase-admin");
+   const {logger}= require("firebase-functions/v2");
+   const {getDatabase} = require("firebase-admin/database");
+   const {onSchedule} = require("firebase-functions/v2/scheduler");
+   const { getFirestore } = require("firebase-admin/firestore");
+   const { getMessaging } = require("firebase-admin/messaging");
+   const { initializeApp } = require("firebase-admin/app");
+   const nodemailer = require("nodemailer");
+   const crypto = require('crypto');
+   const { FieldValue } = require("firebase-admin/firestore");
+   const { CloudTasksClient } = require("@google-cloud/tasks"); // 追加
+   const tasksClient = new CloudTasksClient(); // 追加
 
- exports.helloWorldMax = onRequest({
- region: 'us-central1'
- },(request, response) => {
-   logger.info("Hello logs!", {structuredData: true});
-   response.send("Hello from Firebase!");
- });
+   admin.initializeApp();
 
+   // グローバルで一度だけdbを定義
+   const db = admin.firestore();
 
- exports.deleteUser = onDocumentCreated({
-     document: 'deleteData/{docId}'
-   }, async (event) => {
-     const { id } = event.params;
-     const snapshot = event.data;
-     const deleteDocument = snapshot.data();
-     const uid = deleteDocument.uid;
-     await admin.auth().deleteUser(uid);
-   });
+    exports.helloWorldMax = onRequest({
+    region: 'us-central1'
+    },(request, response) => {
+      logger.info("Hello logs!", {structuredData: true});
+      response.send("Hello from Firebase!");
+    });
 
-exports.answerLimit = onCall({
-    region: "asia-northeast1"
-   },(request) => {
-
-     const title = request.data.title;
-     const body = request.data.body;
-     const token = request.data.token;
-
-     const message = {
-          notification: {
-            title: title,
-            body: body
-          },
-          data: {
-            title: title,
-            body: body
-          },
-          android: {
-            notification: {
-              sound: 'default',
-              click_action: 'FLUTTER_NOTIFICATION_CLICK',
-            },
-          },
-          apns: {
-            payload: {
-              aps: {
-                badge: 1,
-                sound: 'default'
-              },
-            },
-          },
-          token: token
-        };
-        pushToDevice(token, message);
-   });
-
-exports.pushtalk = onCall((request) => {
-  const token1 = request.data.token;
-  const title = request.data.title;
-  const body = request.data.body;
-
-  const message = {
-           notification: {
-             title: title,
-             body: body
-           },
-           data: {
-             title: title,
-             body: body
-           },
-           android: {
-             notification: {
-               sound: 'default',
-               click_action: 'FLUTTER_NOTIFICATION_CLICK',
-             },
-           },
-          apns: {
-            payload: {
-              aps: {
-                badge: 1,
-                sound: 'default'
-              },
-            },
-          },
-          token: token1
-        };
-        pushToDevice(token1, message);
-  });
-
-exports.pushtalk2 = onCall((request) => {
-      const token1 = request.data.token;
-      const title = request.data.title;
-      const body = request.data.body;
-
-      const message = {
-               notification: {
-                 title: title,
-                 body: body
-               },
-               data: {
-                 title: title,
-                 body: body
-               },
-               android: {
-                 notification: {
-                   sound: 'default',
-                   click_action: 'FLUTTER_NOTIFICATION_CLICK',
-                 },
-               },
-              apns: {
-                payload: {
-                  aps: {
-                    badge: 1,
-                    sound: 'default'
-                  },
-                },
-              },
-              token: token1
-            };
-            pushToDevice2(token1, message);
+    exports.deleteUser = onDocumentCreated({
+        document: 'deleteData/{docId}'
+      }, async (event) => {
+        const { id } = event.params;
+        const snapshot = event.data;
+        const deleteDocument = snapshot.data();
+        const uid = deleteDocument.uid;
+        await admin.auth().deleteUser(uid);
       });
 
-logger.info("Top level of index.js executed. Functions SDK and Admin SDK should be initialized.");
+   exports.answerLimit = onCall({
+       region: "asia-northeast1"
+      },(request) => {
 
-exports.sendNotificationToUsers = onCall(
-    { region: "us-central1" },
-    async (request) => {
-      logger.info("sendNotificationToUsers function triggered.");
-      try {
-        logger.info("Received data:", request.data);
-
-        const targetUserIds = request.data.targetUserIds;
         const title = request.data.title;
         const body = request.data.body;
+        const token = request.data.token;
 
-        logger.info("Parsed parameters: ", { targetUserIds, title, body });
+        const message = {
+             notification: {
+               title: title,
+               body: body
+             },
+             data: {
+               title: title,
+               body: body
+             },
+             android: {
+               notification: {
+                 sound: 'default',
+                 click_action: 'FLUTTER_NOTIFICATION_CLICK',
+               },
+             },
+             apns: {
+               payload: {
+                 aps: {
+                   badge: 1,
+                   sound: 'default'
+                 },
+               },
+             },
+             token: token
+           };
+           pushToDevice(token, message);
+      });
 
-        if (!Array.isArray(targetUserIds) || targetUserIds.length === 0) {
-          logger.warn("Validation failed: No target user IDs.");
-          return { success: false, message: "Target user IDs must be a non-empty array." };
-        }
+   exports.pushtalk = onCall((request) => {
+     const token1 = request.data.token;
+     const title = request.data.title;
+     const body = request.data.body;
 
-        logger.info(`Attempting to fetch FCM tokens for ${targetUserIds.length} users.`);
-        const tokens = [];
-        const fcmTokenPromises = [];
+     const message = {
+              notification: {
+                title: title,
+                body: body
+              },
+              data: {
+                title: title,
+                body: body
+              },
+              android: {
+                notification: {
+                  sound: 'default',
+                  click_action: 'FLUTTER_NOTIFICATION_CLICK',
+                },
+              },
+             apns: {
+               payload: {
+                 aps: {
+                   badge: 1,
+                   sound: 'default'
+                 },
+               },
+             },
+             token: token1
+           };
+           pushToDevice(token1, message);
+     });
 
-        const db = admin.firestore();
+   exports.pushtalk2 = onCall((request) => {
+         const token1 = request.data.token;
+         const title = request.data.title;
+         const body = request.data.body;
 
-        for (const userId of targetUserIds) {
-          if (typeof userId !== 'string' || userId.trim() === "") {
-            logger.warn(`Invalid user ID format: '${userId}'. Skipping.`);
-            continue;
-          }
-          logger.debug(`Starting token fetch for user ID: ${userId}`);
+         const message = {
+                  notification: {
+                    title: title,
+                    body: body
+                  },
+                  data: {
+                    title: title,
+                    body: body
+                  },
+                  android: {
+                    notification: {
+                      sound: 'default',
+                      click_action: 'FLUTTER_NOTIFICATION_CLICK',
+                    },
+                  },
+                 apns: {
+                   payload: {
+                     aps: {
+                       badge: 1,
+                       sound: 'default'
+                     },
+                   },
+                 },
+                 token: token1
+               };
+               pushToDevice2(token1, message);
+         });
 
-          const tokenPromise = db.collection("users").doc(userId).collection("token").doc(userId).get()
-            .then(userDoc => {
-              if (userDoc.exists) {
-                const userData = userDoc.data();
-                logger.debug(`User data for ${userId}:`, userData);
-                if (userData && userData.fcm && typeof userData.fcm === 'string') {
-                  const fcmToken = userData.fcm.trim();
-                  if (fcmToken !== "") {
-                    logger.info(`SUCCESS: Valid FCM token found for user ${userId}: ${fcmToken.substring(0,10)}...`);
-                    return fcmToken;
-                  } else {
-                    logger.warn(`WARN: FCM token for user ${userId} is an empty string after trim.`);
-                  }
-                } else {
-                  logger.warn(`WARN: FCM token field not found, not a string, or undefined for user ${userId}. userData.fcm:`, userData ? userData.fcm : 'userData is undefined/null');
-                }
-              } else {
-                logger.warn(`WARN: Token document users/${userId}/token/${userId} not found for user ID: ${userId}.`);
-              }
-              return null;
-            })
-            .catch(error => {
-              logger.error(`ERROR: Failed to fetch token for user ${userId}:`, error);
-              return null;
-            });
-          fcmTokenPromises.push(tokenPromise);
-        }
+   logger.info("Top level of index.js executed. Functions SDK and Admin SDK should be initialized.");
 
-        const resolvedTokens = await Promise.all(fcmTokenPromises);
-        logger.info("All token fetch promises resolved.");
+   // プロジェクト設定 (ご自身の環境に合わせて適宜確認してください)
+   const PROJECT_ID = admin.instanceId().app.options.projectId;
+   const LOCATION = "asia-northeast1";
+   const QUEUE_NAME = "notification-queue";
 
-        resolvedTokens.forEach(token => {
-          if (token) {
-            tokens.push(token);
-          }
-        });
+   /**
+    * 1. 通知リクエストを受け取り、タスクをキューに登録する関数 (Dispatcher)
+    */
+   exports.sendNotificationToUsers = onCall({ region: "us-central1" }, async (request) => {
+       logger.info("sendNotificationToUsers triggered.");
+       const { targetUserIds, title, body, scheduledTime } = request.data;
 
-        logger.info(`Finished collecting tokens. Total valid tokens found: ${tokens.length}. Tokens: [${tokens.map(t => t.substring(0,10)+"...").join(", ")}]`);
+       if (!Array.isArray(targetUserIds) || targetUserIds.length === 0) {
+           throw new HttpsError("invalid-argument", "targetUserIds must be a non-empty array.");
+       }
 
-        if (tokens.length === 0) {
-          logger.warn("No valid FCM tokens found after processing all users. No notifications will be sent.");
-          return { success: false, message: "No valid FCM tokens were found for the provided user IDs." };
-        }
+       const queuePath = tasksClient.queuePath(PROJECT_ID, LOCATION, QUEUE_NAME);
+       const workerUrl = `https://${LOCATION}-${PROJECT_ID}.cloudfunctions.net/taskHandler`;
 
-        const messagePayload = {
-          notification: { title, body },
-          tokens: tokens,
-        };
-        logger.info("Constructed FCM messagePayload with tokens count:", tokens.length);
+       // 1,000人ずつのチャンクに分割してタスクを作成
+       const chunkSize = 1000;
+       const taskPromises = [];
 
-        const messaging = admin.messaging();
-        logger.info("Attempting to send notifications via FCM sendEachForMulticast...");
-        const response = await messaging.sendEachForMulticast(messagePayload);
-        logger.info("FCM sendEachForMulticast response:", {
-            successCount: response.successCount,
-            failureCount: response.failureCount,
-        });
+       for (let i = 0; i < targetUserIds.length; i += chunkSize) {
+           const chunk = targetUserIds.slice(i, i + chunkSize);
 
-        logger.info("sendNotificationToUsers function completed.");
-        return {
-          success: response.successCount > 0,
-          successCount: response.successCount,
-          failureCount: response.failureCount,
-        };
+           const payload = { userIds: chunk, title, body };
+           const task = {
+               httpRequest: {
+                   httpMethod: "POST",
+                   url: workerUrl,
+                   body: Buffer.from(JSON.stringify(payload)).toString("base64"),
+                   headers: { "Content-Type": "application/json" },
+               },
+           };
 
-      } catch (e) {
-        logger.error("Unhandled error in sendNotificationToUsers:", e);
-        throw new HttpsError("internal", "An unexpected error occurred in sendNotificationToUsers.", e.message);
-      }
-    });
+           // 予約時間（scheduledTime）がある場合は設定 (STEP 3の先取り)
+           if (scheduledTime) {
+               task.scheduleTime = { seconds: Math.floor(new Date(scheduledTime).getTime() / 1000) };
+           }
 
-function pushToDevice(token, payload) {
-     admin.messaging().send(payload)
-       .then(_pushResponse => {
-         return {
-           text: token
-         };
-       })
-       .catch(error => {
-         throw new functions.https.HttpsError('unknown', error.message, error);
-       });
-   }
+           taskPromises.push(tasksClient.createTask({ parent: queuePath, task }));
+       }
 
-   exports.deleteUserAccount = functions.region("us-central1").https.onCall(async (data, context) => {
-     // 1. 本人確認 (IDトークンを検証)
-     // context.auth が存在すれば、Firebaseが自動でIDトークンを検証してくれている
-     if (!context.auth) {
-       throw new functions.https.HttpsError(
-         "unauthenticated",
-         "認証されていないユーザーからのリクエストです。",
-       );
-     }
+       await Promise.all(taskPromises);
+       logger.info(`Queued ${taskPromises.length} tasks for ${targetUserIds.length} users.`);
 
-     const uid = context.auth.uid;
-     const email = context.auth.token.email; // トークンからメールアドレスを取得
-
-     if (!uid || !email) {
-        throw new functions.https.HttpsError(
-         "invalid-argument",
-         "UIDまたはメールアドレスの取得に失敗しました。",
-       );
-     }
-
-     console.log(`アカウント削除処理を開始します: UID=${uid}, Email=${email}`);
-
-     try {
-       // 2. Firestoreの関連データを削除する
-       const firestore = admin.firestore();
-
-       // (a) verifiedEmails ドキュメントを削除
-       const verifiedEmailDocRef = firestore.collection("verifiedEmails").doc(email);
-       await verifiedEmailDocRef.delete();
-       console.log(`Firestoreドキュメントを削除しました: verifiedEmails/${email}`);
-
-       // (b) users ドキュメントを削除 (または無効化)
-       // 今回は完全に削除する
-       const userDocRef = firestore.collection("users").doc(uid);
-       await userDocRef.delete();
-       console.log(`Firestoreドキュメントを削除しました: users/${uid}`);
-
-       // (c) 他にもユーザーに紐づくデータがあれば、ここで削除する
-       // 例: usersListのドキュメント (これはクライアント側でやってもOK)
-       // const userListDocRef = firestore.collection("usersList").doc(username); // usernameを渡す必要あり
-       // await userListDocRef.delete();
-
-
-       // 3. Firebase Authenticationからユーザーを削除する
-       await admin.auth().deleteUser(uid);
-       console.log(`Firebase Authenticationからユーザーを正常に削除しました: UID=${uid}`);
-
-       // 4. 成功レスポンスをクライアントに返す
-       return { success: true, message: "アカウントが正常に削除されました。" };
-
-     } catch (error) {
-       console.error(`アカウント削除中にエラーが発生しました (UID: ${uid}):`, error);
-       // エラーレスポンスをクライアントに返す
-       throw new functions.https.HttpsError(
-         "internal",
-         "アカウントの削除中にサーバーでエラーが発生しました。",
-         error,
-       );
-     }
+       return { success: true, taskCount: taskPromises.length };
    });
 
-async function sendEmailWithHelper(mailTransporter, mailOptions) {
-  try {
-    const info = await mailTransporter.sendMail(mailOptions);
-    functions.logger.info("Successfully sent email:", info.response, {
-      messageId: info.messageId,
-      recipient: mailOptions.to,
-      structuredData: true,
-    });
-    return info;
-  } catch (error) {
-    functions.logger.error("Failed to send email:", error, {
-      recipient: mailOptions.to,
-      subject: mailOptions.subject,
-      structuredData: true,
-    });
-    if (error instanceof Error) {
-      throw new HttpsError("internal", `Failed to send email: ${error.message}`);
-    }
-    throw new HttpsError("internal", "An unknown error occurred while sending email.");
-  }
-}
+   /**
+    * 2. 実際に通知を送信するバックグラウンド関数 (Worker)
+    */
+   exports.taskHandler = onRequest({ region: "us-central1" }, async (req, res) => {
+       // Cloud Tasks からの POST リクエストのみ受け付ける
+       if (req.method !== "POST") {
+           return res.status(405).send("Method Not Allowed");
+       }
 
-exports.sendEmail = onCall(
-  {
-    secrets: ["GMAIL_USER_SECRET", "GMAIL_APP_PASS_SECRET"],
-  },
-  async (request) => {
-    const { subject, text, to } = request.data;
+       const { userIds, title, body } = req.body;
 
-    if (!subject || !text || !to) {
-      functions.logger.warn("Send email attempt with missing fields.", request.data);
-      throw new HttpsError(
-        "invalid-argument",
-        "The function must be called with 'subject', 'text', and 'to' fields in the data object."
-      );
-    }
+       try {
+           // トークン取得 (高速化のため Promise.all を使用)
+           const tokenPromises = userIds.map(async (uid) => {
+               const doc = await db.collection("users").doc(uid).collection("token").doc(uid).get();
+               return doc.exists ? doc.data().fcm : null;
+           });
 
-    const mailAccount = process.env.GMAIL_USER_SECRET;
-    const mailPassword = process.env.GMAIL_APP_PASS_SECRET;
+           const resolvedTokens = await Promise.all(tokenPromises);
+           const validTokens = resolvedTokens.filter(t => t && typeof t === 'string');
 
-    if (!mailAccount || !mailPassword) {
-      functions.logger.error(
-        "Missing GMAIL_USER_SECRET or GMAIL_APP_PASS_SECRET environment variables. Ensure secrets are configured for the function."
-      );
-      throw new HttpsError(
-        "internal",
-        "Email server configuration is incomplete. Please contact support."
-      );
-    }
+           if (validTokens.length > 0) {
+               // FCM送信 (500件ずつ)
+               for (let i = 0; i < validTokens.length; i += 500) {
+                   const chunk = validTokens.slice(i, i + 500);
+                   await admin.messaging().sendEachForMulticast({
+                       notification: { title, body },
+                       tokens: chunk,
+                   });
+               }
+           }
 
-    const currentMailOptions = {
-      from: mailAccount,
-      to: to,
-      subject: subject,
-      text: text,
-    };
+           logger.info(`Successfully sent notifications to ${validTokens.length} tokens.`);
+           res.status(200).send("OK");
+       } catch (error) {
+           logger.error("Error in taskHandler:", error);
+           res.status(500).send("Internal Server Error");
+       }
+   });
 
-    const mailTransporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: mailAccount,
-        pass: mailPassword,
-      },
-    });
+   // --- 既存の sendTimeSetNotificationUsers を Cloud Tasks 版に統合 ---
+   exports.sendTimeSetNotificationUsers = exports.sendNotificationToUsers;
 
-    try {
-      await sendEmailWithHelper(mailTransporter, currentMailOptions);
-      return {
-        success: true,
-        message: `Email successfully scheduled to be sent to ${to}.`,
-      };
-    } catch (error) {
-      if (error instanceof HttpsError) {
-        throw error;
-      }
-      functions.logger.error("An unexpected error occurred in sendEmail callable function:", error);
-      throw new HttpsError("internal", "An unexpected error occurred while processing your request.");
-    }
-  }
-);
+   // (以下、既存の helloWorldMax, deleteUser, pushtalk などの関数をそのまま継続)
 
-async function sendEmailWithNodemailer(mailTransporter, mailOptions) {
-  try {
-    const info = await mailTransporter.sendMail(mailOptions);
-    functions.logger.info("Email sent successfully via Nodemailer:", info.response, {
-      messageId: info.messageId,
-      recipient: mailOptions.to,
-      subject: mailOptions.subject,
-      structuredData: true,
-    });
-    return info;
-  } catch (error) {
-    functions.logger.error("Failed to send email via Nodemailer:", error, {
-      recipient: mailOptions.to,
-      subject: mailOptions.subject,
-      structuredData: true,
-    });
-    throw new Error(`Nodemailer failed to send email: ${error.message}`);
-  }
-}
+// 時間指定通知用の関数
+//   exports.sendTimeSetNotificationUsers = onCall(
+//    { region: "us-central1" },
+//    async (request) => {
+//      logger.info("sendTimeSetNotificationUsers function triggered.");
+//      try {
+//        const { targetUserIds, title, body, scheduledTime } = request.data;
+//
+//        if (!Array.isArray(targetUserIds) || targetUserIds.length === 0) {
+//          return { success: false, message: "No target user IDs." };
+//        }
+//
+//        // 本来はここで Cloud Tasks を使い scheduledTime に実行を予約しますが、
+//        // 簡易的な実装として「指定時間になったら送る」ロジックをここに集約します。
+//        // ※実際には Cloud Tasks 経由でこの関数が再度叩かれる構成が理想です。
+//
+//        // 以下、既存の sendNotificationToUsers と同様のトークン取得・送信ロジック
+//        const tokens = [];
+//        const fcmTokenPromises = targetUserIds.map(userId =>
+//          admin.firestore().collection("users").doc(userId).collection("token").doc(userId).get()
+//        );
+//
+//        const userDocs = await Promise.all(fcmTokenPromises);
+//        userDocs.forEach(doc => {
+//          if (doc.exists && doc.data().fcm) tokens.push(doc.data().fcm);
+//        });
+//
+//        if (tokens.length === 0) return { success: false, message: "No tokens found." };
+//
+//        const messagePayload = {
+//          notification: { title, body },
+//          tokens: tokens,
+//        };
+//
+//        const response = await admin.messaging().sendEachForMulticast(messagePayload);
+//
+//        return {
+//          success: response.successCount > 0,
+//          successCount: response.successCount,
+//          failureCount: response.failureCount,
+//        };
+//      } catch (e) {
+//        logger.error("Error in sendTimeSetNotificationUsers:", e);
+//        throw new HttpsError("internal", e.message);
+//      }
+//    });
 
-function isValidEmail(email) {
-  if (!email || typeof email !== 'string') return false;
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return emailRegex.test(email);
-}
-
-exports.requestEmailVerification = onCall(
-  {
-    secrets: ["GMAIL_USER_SECRET", "GMAIL_APP_PASS_SECRET"],
-    region: "us-central1",
-  },
-  async (request) => {
-    const { email } = request.data;
-
-    functions.logger.info(`Received request to send verification email to: ${email}`, { structuredData: true });
-
-    if (!isValidEmail(email)) {
-      functions.logger.warn("Invalid email address provided:", email, { structuredData: true });
-      throw new HttpsError("invalid-argument", "A valid 'email' address must be provided.");
-    }
-
-    try {
-      const userRecord = await admin.auth().getUserByEmail(email);
-      if (userRecord && userRecord.emailVerified) {
-        functions.logger.info(`Email ${email} is already registered and verified.`, { structuredData: true });
-        return {
-          success: false,
-          message: "This email address is already verified. You can try logging in.",
-          code: "already-verified"
-        };
-      }
-    } catch (error) {
-      if (error.code !== 'auth/user-not-found') {
-        functions.logger.error("Error checking existing user by email:", email, error, { structuredData: true });
-      }
-    }
-
-    const verificationToken = crypto.randomBytes(32).toString('hex');
-    const expiresAtHours = 24;
-    const expiresAt = new Date(Date.now() + expiresAtHours * 60 * 60 * 1000);
-
-    const db = admin.firestore();
-    const tokenDocRef = db.collection("emailVerificationTokens").doc(verificationToken);
-
-    try {
-      await tokenDocRef.set({
-        email: email,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        expiresAt: admin.firestore.Timestamp.fromDate(expiresAt),
-      });
-      functions.logger.info(`Verification token ${verificationToken} stored for email ${email}`, { structuredData: true });
-    } catch (error) {
-      functions.logger.error(`Failed to store verification token for ${email}:`, error, { structuredData: true });
-      throw new HttpsError("internal", "Could not initiate email verification. Please try again later. (Error code: S1)");
-    }
-
-    const appName = "Qganizer";
-    const verificationLink = `https://us-central1-qganizer.cloudfunctions.net/verifyEmailToken?token=${verificationToken}`;
-    const mailAccount = process.env.GMAIL_USER_SECRET;
-    const mailPassword = process.env.GMAIL_APP_PASS_SECRET;
-
-    if (!mailAccount || !mailPassword) {
-      functions.logger.error("Email server credentials (GMAIL_USER_SECRET or GMAIL_APP_PASS_SECRET) are not configured.");
-      throw new HttpsError("internal", "Email server configuration is incomplete. Please contact support. (Error code: S2)");
-    }
-
-    const mailTransporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: mailAccount,
-        pass: mailPassword,
-      },
-    });
-
-    const mailOptions = {
-      from: `${appName} <${mailAccount}>`,
-      to: email,
-      subject: `Verify Your Email for ${appName}`,
-      html: `
-        <p>Hello,</p>
-        <p>Thank you for starting the registration process for ${appName}.</p>
-        <p>Please click the link below to verify your email address. This link is valid for ${expiresAtHours} hours:</p>
-        <p><a href="${verificationLink}" style="padding: 10px 15px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px;">Verify Email Address</a></p>
-        <p>If you did not request this email, please ignore it.</p>
-        <p>Thanks,<br/>The ${appName} Team</p>
-      `,
-      text: `
-        Hello,\n
-        Thank you for starting the registration process for ${appName}.\n
-        Please copy and paste the following link into your browser to verify your email address. This link is valid for ${expiresAtHours} hours:\n
-        ${verificationLink}\n
-        If you did not request this email, please ignore it.\n
-        Thanks,\nThe ${appName} Team
-      `
-    };
-
-    try {
-      await sendEmailWithNodemailer(mailTransporter, mailOptions);
-      functions.logger.info(`Verification email successfully scheduled to be sent to ${email}. Token: ${verificationToken}`, { structuredData: true });
-      return {
-        success: true,
-        message: `A verification email has been sent to ${email}. Please check your inbox (and spam folder) and click the link to complete your registration.`,
-      };
-    } catch (error) {
-      functions.logger.error(`Failed to send verification email to ${email} using Nodemailer:`, error, { structuredData: true });
-      try {
-        await tokenDocRef.delete();
-        functions.logger.info(`Deleted verification token ${verificationToken} for ${email} after email sending failure.`, { structuredData: true });
-      } catch (deleteError) {
-        functions.logger.error(`CRITICAL: Failed to delete verification token ${verificationToken} for ${email} after email sending failure. Manual cleanup may be required.`, deleteError, { structuredData: true });
-      }
-      throw new HttpsError("internal", "Could not send the verification email at this time. Please try again later. (Error code: S3)");
-    }
-  }
-);
-
-exports.cleanupExpiredVerificationTokens = onSchedule(
-  {
-    schedule: "every 6 hours",
-    region: "us-central1",
-    timeZone: "America/Los_Angeles",
-  },
-  async (event) => {
-    functions.logger.info("Running scheduled job: cleanupExpiredVerificationTokens");
-    const db = admin.firestore();
-    const now = admin.firestore.Timestamp.now();
-    const query = db.collection("emailVerificationTokens").where("expiresAt", "<=", now);
-
-    try {
-      const snapshot = await query.get();
-      if (snapshot.empty) {
-        functions.logger.info("No expired verification tokens found to clean up.");
-        return null;
+   function pushToDevice(token, payload) {
+        admin.messaging().send(payload)
+          .then(_pushResponse => {
+            return {
+              text: token
+            };
+          })
+          .catch(error => {
+            throw new functions.https.HttpsError('unknown', error.message, error);
+          });
       }
 
-      const batch = db.batch();
-      let count = 0;
-      snapshot.forEach(doc => {
-        functions.logger.info(`Deleting expired token: ${doc.id} for email ${doc.data().email}`);
-        batch.delete(doc.ref);
-        count++;
+   function pushToDevice2(token, payload) {
+        admin.messaging().send(payload)
+          .then(_pushResponse => {
+            return {
+              text: token
+            };
+          })
+          .catch(error => {
+            throw new functions.https.HttpsError('unknown', error.message, error);
+          });
+      }
+
+   exports.deleteUserAccount = functions.region("us-central1").https.onCall(async (data, context) => {
+        // 1. 本人確認 (IDトークンを検証)
+        // context.auth が存在すれば、Firebaseが自動でIDトークンを検証してくれている
+        if (!context.auth) {
+          throw new functions.https.HttpsError(
+            "unauthenticated",
+            "認証されていないユーザーからのリクエストです。",
+          );
+        }
+
+        const uid = context.auth.uid;
+        const email = context.auth.token.email; // トークンからメールアドレスを取得
+
+        if (!uid || !email) {
+           throw new functions.https.HttpsError(
+            "invalid-argument",
+            "UIDまたはメールアドレスの取得に失敗しました。",
+          );
+        }
+
+        console.log(`アカウント削除処理を開始します: UID=${uid}, Email=${email}`);
+
+        try {
+          // 2. Firestoreの関連データを削除する
+          const firestore = admin.firestore();
+
+          // (a) verifiedEmails ドキュメントを削除
+          const verifiedEmailDocRef = firestore.collection("verifiedEmails").doc(email);
+          await verifiedEmailDocRef.delete();
+          console.log(`Firestoreドキュメントを削除しました: verifiedEmails/${email}`);
+
+          // (b) users ドキュメントを削除 (または無効化)
+          // 今回は完全に削除する
+          const userDocRef = firestore.collection("users").doc(uid);
+          await userDocRef.delete();
+          console.log(`Firestoreドキュメントを削除しました: users/${uid}`);
+
+          // 3. Firebase Authenticationからユーザーを削除する
+          await admin.auth().deleteUser(uid);
+          console.log(`Firebase Authenticationからユーザーを正常に削除しました: UID=${uid}`);
+
+          // 4. 成功レスポンスをクライアントに返す
+          return { success: true, message: "アカウントが正常に削除されました。" };
+
+        } catch (error) {
+          console.error(`アカウント削除中にエラーが発生しました (UID: ${uid}):`, error);
+          // エラーレスポンスをクライアントに返す
+          throw new functions.https.HttpsError(
+            "internal",
+            "アカウントの削除中にサーバーでエラーが発生しました。",
+            error,
+          );
+        }
       });
 
-      await batch.commit();
-      functions.logger.info(`Successfully deleted ${count} expired verification tokens.`);
-      return {  deletedCount: count };
+   async function sendEmailWithHelper(mailTransporter, mailOptions) {
+     try {
+       const info = await mailTransporter.sendMail(mailOptions);
+       functions.logger.info("Successfully sent email:", info.response, {
+         messageId: info.messageId,
+         recipient: mailOptions.to,
+         structuredData: true,
+       });
+       return info;
+     } catch (error) {
+       functions.logger.error("Failed to send email:", error, {
+         recipient: mailOptions.to,
+         subject: mailOptions.subject,
+         structuredData: true,
+       });
+       if (error instanceof Error) {
+         throw new HttpsError("internal", `Failed to send email: ${error.message}`);
+       }
+       throw new HttpsError("internal", "An unknown error occurred while sending email.");
+     }
+   }
 
-    } catch (error) {
-      functions.logger.error("Error cleaning up expired verification tokens:", error);
-      throw error;
-    }
-  }
-);
+   exports.sendEmail = onCall(
+     {
+       secrets: ["GMAIL_USER_SECRET", "GMAIL_APP_PASS_SECRET"],
+     },
+     async (request) => {
+       const { subject, text, to } = request.data;
 
-const YOUR_PROJECT_ID = "qganizer";
-const YOUR_REGION = "us-central1";
+       if (!subject || !text || !to) {
+         functions.logger.warn("Send email attempt with missing fields.", request.data);
+         throw new HttpsError(
+           "invalid-argument",
+           "The function must be called with 'subject', 'text', and 'to' fields in the data object."
+         );
+       }
 
-exports.verifyEmailToken = onRequest(
-  { region: "us-central1" }, // リージョンを既存の関数と合わせる
-  async (req, res) => {
-    // 1. URLのクエリパラメータから 'token' を取得
-    const token = req.query.token;
-    logger.info(`Received verification request with token: ${token}`);
+       const mailAccount = process.env.GMAIL_USER_SECRET;
+       const mailPassword = process.env.GMAIL_APP_PASS_SECRET;
 
-    if (!token || typeof token !== 'string') {
-      logger.warn("Verification request received without a token.");
-      // ユーザーフレンドリーなエラーページを表示
-      return res.status(400).send(createHtmlResponse("Invalid Link", "The verification link is invalid or has expired. Please try registering again."));
-    }
+       if (!mailAccount || !mailPassword) {
+         functions.logger.error(
+           "Missing GMAIL_USER_SECRET or GMAIL_APP_PASS_SECRET environment variables. Ensure secrets are configured for the function."
+         );
+         throw new HttpsError(
+           "internal",
+           "Email server configuration is incomplete. Please contact support."
+         );
+       }
 
-    const db = admin.firestore();
-    const tokenDocRef = db.collection("emailVerificationTokens").doc(token);
+       const currentMailOptions = {
+         from: mailAccount,
+         to: to,
+         subject: subject,
+         text: text,
+       };
+
+       const mailTransporter = nodemailer.createTransport({
+         service: "gmail",
+         auth: {
+           user: mailAccount,
+           pass: mailPassword,
+         },
+       });
+
+       try {
+         await sendEmailWithHelper(mailTransporter, currentMailOptions);
+         return {
+           success: true,
+           message: `Email successfully scheduled to be sent to ${to}.`,
+         };
+       } catch (error) {
+         if (error instanceof HttpsError) {
+           throw error;
+         }
+         functions.logger.error("An unexpected error occurred in sendEmail callable function:", error);
+         throw new HttpsError("internal", "An unexpected error occurred while processing your request.");
+       }
+     }
+   );
+
+   async function sendEmailWithNodemailer(mailTransporter, mailOptions) {
+     try {
+       const info = await mailTransporter.sendMail(mailOptions);
+       functions.logger.info("Email sent successfully via Nodemailer:", info.response, {
+         messageId: info.messageId,
+         recipient: mailOptions.to,
+         subject: mailOptions.subject,
+         structuredData: true,
+       });
+       return info;
+     } catch (error) {
+       functions.logger.error("Failed to send email via Nodemailer:", error, {
+         recipient: mailOptions.to,
+         subject: mailOptions.subject,
+         structuredData: true,
+       });
+       throw new Error(`Nodemailer failed to send email: ${error.message}`);
+     }
+   }
+
+   function isValidEmail(email) {
+     if (!email || typeof email !== 'string') return false;
+     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+     return emailRegex.test(email);
+   }
+
+   exports.requestEmailVerification = onCall(
+     {
+       secrets: ["GMAIL_USER_SECRET", "GMAIL_APP_PASS_SECRET"],
+       region: "us-central1",
+     },
+     async (request) => {
+       const { email } = request.data;
+
+       functions.logger.info(`Received request to send verification email to: ${email}`, { structuredData: true });
+
+       // 1. バリデーション
+       if (!isValidEmail(email)) {
+         functions.logger.warn("Invalid email address provided:", email, { structuredData: true });
+         throw new HttpsError("invalid-argument", "A valid 'email' address must be provided.");
+       }
+
+       // 2. 既存ユーザーの確認
+       try {
+         const userRecord = await admin.auth().getUserByEmail(email);
+         if (userRecord && userRecord.emailVerified) {
+           functions.logger.info(`Email ${email} is already registered and verified.`, { structuredData: true });
+           return {
+             success: false,
+             message: "This email address is already verified. You can try logging in.",
+             code: "already-verified"
+           };
+         }
+       } catch (error) {
+         if (error.code !== 'auth/user-not-found') {
+           functions.logger.error("Error checking existing user by email:", email, error, { structuredData: true });
+         }
+       }
+
+       // 3. 検証トークンの生成
+       const verificationToken = crypto.randomBytes(32).toString('hex');
+       const expiresAtHours = 24;
+       const expiresAt = new Date(Date.now() + expiresAtHours * 60 * 60 * 1000);
+
+       const db_internal = admin.firestore();
+       const tokenDocRef = db_internal.collection("emailVerificationTokens").doc(verificationToken);
+
+       // 4. トークンをFirestoreに保存
+       try {
+         await tokenDocRef.set({
+           email: email,
+           createdAt: admin.firestore.FieldValue.serverTimestamp(),
+           expiresAt: admin.firestore.Timestamp.fromDate(expiresAt),
+         });
+         functions.logger.info(`Verification token ${verificationToken} stored for email ${email}`, { structuredData: true });
+       } catch (error) {
+         functions.logger.error(`Failed to store verification token for ${email}:`, error, { structuredData: true });
+         throw new HttpsError("internal", "Could not initiate email verification. Please try again later. (Error code: S1)");
+       }
+
+       const appName = "Qganizer";
+       const verificationLink = `https://us-central1-qganizer.cloudfunctions.net/verifyEmailToken?token=${verificationToken}`;
+       const mailAccount = process.env.GMAIL_USER_SECRET;
+       const mailPassword = process.env.GMAIL_APP_PASS_SECRET;
+
+       if (!mailAccount || !mailPassword) {
+         functions.logger.error("Email server credentials (GMAIL_USER_SECRET or GMAIL_APP_PASS_SECRET) are not configured.");
+         throw new HttpsError("internal", "Email server configuration is incomplete. Please contact support. (Error code: S2)");
+       }
+
+       const mailTransporter = nodemailer.createTransport({
+         service: "gmail",
+         auth: {
+           user: mailAccount,
+           pass: mailPassword,
+         },
+       });
+
+       const mailOptions = {
+         from: `${appName} <${mailAccount}>`,
+         to: email,
+         subject: `Verify Your Email for ${appName}`,
+         html: `
+           <p>Hello,</p>
+           <p>Thank you for starting the registration process for ${appName}.</p>
+           <p>Please click the link below to verify your email address. This link is valid for ${expiresAtHours} hours:</p>
+           <p><a href="${verificationLink}" style="padding: 10px 15px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px;">Verify Email Address</a></p>
+           <p>If you did not request this email, please ignore it.</p>
+           <p>Thanks,<br/>The ${appName} Team</p>
+         `,
+         text: `
+           Hello,\n
+           Thank you for starting the registration process for ${appName}.\n
+           Please copy and paste the following link into your browser to verify your email address. This link is valid for ${expiresAtHours} hours:\n
+           ${verificationLink}\n
+           If you did not request this email, please ignore it.\n
+           Thanks,\nThe ${appName} Team
+         `
+       };
+
+       // 5. メール送信実行（sendEmailWithNodemailerを使用）
+       try {
+         await sendEmailWithNodemailer(mailTransporter, mailOptions);
+         functions.logger.info(`Verification email successfully sent to ${email}. Token: ${verificationToken}`, { structuredData: true });
+         return {
+           success: true,
+           message: `A verification email has been sent to ${email}. Please check your inbox (and spam folder) and click the link to complete your registration.`,
+         };
+       } catch (error) {
+         functions.logger.error(`Failed to send verification email to ${email} using Nodemailer:`, error, { structuredData: true });
+         try {
+           await tokenDocRef.delete();
+           functions.logger.info(`Deleted verification token ${verificationToken} for ${email} after email sending failure.`, { structuredData: true });
+         } catch (deleteError) {
+           functions.logger.error(`CRITICAL: Failed to delete verification token ${verificationToken} for ${email} after email sending failure.`, deleteError, { structuredData: true });
+         }
+         throw new HttpsError("internal", "Could not send the verification email at this time. Please try again later. (Error code: S3)");
+       }
+     }
+   );
+
+   exports.cleanupExpiredVerificationTokens = onSchedule(
+     {
+       schedule: "every 6 hours",
+       region: "us-central1",
+       timeZone: "America/Los_Angeles",
+     },
+     async (event) => {
+       functions.logger.info("Running scheduled job: cleanupExpiredVerificationTokens");
+       const db_internal = admin.firestore();
+       const now = admin.firestore.Timestamp.now();
+       const query = db_internal.collection("emailVerificationTokens").where("expiresAt", "<=", now);
+
+       try {
+         const snapshot = await query.get();
+         if (snapshot.empty) {
+           functions.logger.info("No expired verification tokens found to clean up.");
+           return null;
+         }
+
+         const batch = db_internal.batch();
+         let count = 0;
+         snapshot.forEach(doc => {
+           functions.logger.info(`Deleting expired token: ${doc.id} for email ${doc.data().email}`);
+           batch.delete(doc.ref);
+           count++;
+         });
+
+         await batch.commit();
+         functions.logger.info(`Successfully deleted ${count} expired verification tokens.`);
+         return {  deletedCount: count };
+
+       } catch (error) {
+         functions.logger.error("Error cleaning up expired verification tokens:", error);
+         throw error;
+       }
+     }
+   );
+
+   function createHtmlResponse(title, message, isSuccess = false) {
+     const backgroundColor = isSuccess ? '#e8f5e9' : '#ffebee';
+     const textColor = isSuccess ? '#1b5e20' : '#b71c1c';
+     return `
+       <html>
+         <head>
+           <title>${title}</title>
+           <meta name="viewport" content="width=device-width, initial-scale=1.0">
+           <style>
+             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif; background-color: #f5f5f5; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+             .container { background-color: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); text-align: center; max-width: 400px; width: 90%; }
+             .status-box { padding: 20px; margin-bottom: 20px; border-radius: 4px; background-color: ${backgroundColor}; color: ${textColor}; }
+             h1 { font-size: 24px; color: #333; }
+             p { font-size: 16px; color: #555; line-height: 1.6; }
+           </style>
+         </head>
+         <body>
+           <div class="container">
+             <div class="status-box">
+               <h1>${title}</h1>
+             </div>
+             <p>${message}</p>
+           </div>
+         </body>
+       </html>
+     `;
+   }
+
+   exports.verifyEmailToken = onRequest(
+     { region: "us-central1" },
+     async (req, res) => {
+       const token = req.query.token;
+       logger.info(`Received verification request with token: ${token}`);
+
+       if (!token || typeof token !== 'string') {
+         logger.warn("Verification request received without a token.");
+         return res.status(400).send(createHtmlResponse("Invalid Link", "The verification link is invalid or has expired. Please try registering again."));
+       }
+
+       const db_internal = admin.firestore();
+       const tokenDocRef = db_internal.collection("emailVerificationTokens").doc(token);
+
+       try {
+         const tokenDoc = await tokenDocRef.get();
+
+         if (!tokenDoc.exists) {
+           logger.warn(`Token not found in database: ${token}`);
+           return res.status(404).send(createHtmlResponse("Invalid or Expired Token", "This verification link is either invalid or has expired. Please request a new verification email."));
+         }
+
+         const tokenData = tokenDoc.data();
+         const email = tokenData.email;
+         const expiresAt = tokenData.expiresAt.toDate();
+         if (expiresAt < new Date()) {
+           logger.warn(`Expired token used for email: ${email}. Token: ${token}`);
+           await tokenDocRef.delete();
+           return res.status(400).send(createHtmlResponse("Link Expired", "This verification link has expired. Please go back to the app and request a new one."));
+         }
+
+         await db_internal.collection("verifiedEmails").doc(email).set({
+           verified: true,
+           verifiedAt: admin.firestore.FieldValue.serverTimestamp(),
+           tokenUsed: token,
+         });
+
+         await tokenDocRef.delete();
+         logger.info(`Successfully verified email: ${email}`);
+         return res.status(200).send(createHtmlResponse("✅ Email Verified!", `Your email address <strong>${email}</strong> has been successfully verified. You can now return to the app to complete your registration.`, true));
+
+       } catch (error) {
+         logger.error(`Error during token verification for token ${token}:`, error);
+         return res.status(500).send(createHtmlResponse("Error", "An unexpected error occurred while verifying your email. Please try again later."));
+       }
+     }
+   );
+
+   exports.createVerifiedUser = functions
+     .region("us-central1")
+     .https.onCall(async (data, context) => {
+       const { email, password, name, username, selectedTimeZoneId } = data;
+
+       if (!email || !password || !name || !username || !selectedTimeZoneId) {
+           throw new functions.https.HttpsError("invalid-argument", "不足している項目があります。");
+       }
+       if (name.length > 20) {
+           throw new functions.https.HttpsError("invalid-argument", "名前は20文字以内で入力してください。");
+       }
+       if (username.length < 6 || username.length > 15) {
+           throw new functions.https.HttpsError("invalid-argument", "ユーザー名は6文字以上15文字以内で入力してください。");
+       }
+
+       const verifiedEmailRef = db.collection("verifiedEmails").doc(email);
+       const verifiedEmailDoc = await verifiedEmailRef.get();
+
+       if (!verifiedEmailDoc.exists || !verifiedEmailDoc.data().verified) {
+           throw new functions.https.HttpsError("permission-denied", "このメールアドレスは検証されていません。");
+       }
+
+       try {
+         const userRecord = await admin.auth().createUser({
+           email: email,
+           password: password,
+           displayName: name,
+           emailVerified: true,
+         });
+         const uid = userRecord.uid;
+
+         const batch = db.batch();
+         const userDocRef = db.collection("users").doc(uid);
+
+         batch.set(userDocRef, {
+           uid: uid,
+           accessId: uid,
+           username: username,
+           name: name,
+           date: admin.firestore.FieldValue.serverTimestamp(),
+           now: admin.firestore.FieldValue.serverTimestamp(),
+           timezone: selectedTimeZoneId,
+           massege: "データがありません",
+           massegeType: "room",
+           checkNumber: 0,
+           checkerNumber: 0,
+           pushId: 1,
+           pushNumber: 1,
+           private: false,
+           icon: "",
+           sub: "",
+           url1: "",
+           url2: "",
+           queMassege: "",
+         });
+
+         for (let i = 0; i < 10; i++) {
+        　const shardRef = userDocRef.collection("shards").doc(i.toString());
+        　batch.set(shardRef, {
+          checkNumber: 0,
+          checkerNumber: 0
+        });
+      }
+
+         const checkDocRef = userDocRef.collection("check").doc(`follow-stock1-${uid}`);
+         batch.set(checkDocRef, { id: [], full: false, number: 0 });
+
+         const checkerDocRef = userDocRef.collection("checker").doc(`follower-stock1-${uid}`);
+         batch.set(checkerDocRef, { id: [], full: false, number: 0 });
+
+         const userListDocRef = db.collection("usersList").doc(username);
+         batch.set(userListDocRef, { Uid: uid });
+
+         await batch.commit();
+         return { success: true, uid: uid };
+
+       } catch (error) {
+         console.error("作成エラー:", error);
+         if (error.code === 'auth/email-already-exists') {
+             throw new functions.https.HttpsError("already-exists", "このメールアドレスは既に使用されています。");
+         }
+         throw new functions.https.HttpsError("internal", "サーバーエラーが発生しました。", error);
+       }
+     });
+
+   exports.checkRoomPassword = functions
+     .region("us-central1")
+     .https.onCall(async (data, context) => {
+       if (!context.auth) {
+           throw new functions.https.HttpsError("unauthenticated", "ログインが必要です。");
+       }
+
+       const uid = context.auth.uid;
+       const { ownerId, roomId, guessPassword } = data;
+
+       if (!ownerId || !roomId || !guessPassword) {
+           throw new functions.https.HttpsError("invalid-argument", "データが不足しています。");
+       }
+
+       const roomRef = db.collection('users').doc(ownerId).collection('hostRoom').doc(roomId);
+       const roomDoc = await roomRef.get();
+
+       if (!roomDoc.exists) {
+           throw new functions.https.HttpsError("not-found", "ルームが見つかりません。");
+       }
+
+       const correctPassword = roomDoc.data().makeroom.roompassword;
+       if (correctPassword !== guessPassword) {
+           throw new functions.https.HttpsError("permission-denied", "パスワードが違います。");
+       }
+
+       const myUserDoc = await db.collection('users').doc(uid).get();
+       const myusername = myUserDoc.exists ? myUserDoc.data().username : "Unknown";
+
+       const allowMemberRef = roomRef.collection('allowMember').doc(uid);
+       await allowMemberRef.set({
+           'allowinfo': {
+             'username': myusername,
+             'id': uid,
+             'bool': true,
+           }
+       });
+
+       return { result: "success" };
+     });
+
+   exports.joinQuiz = onCall({ region: "us-central1" }, async (request) => {
+       if (!request.auth) {
+           throw new HttpsError("unauthenticated", "ログインが必要です。");
+       }
+
+       const { ownerId, roomId, queId, peopleLimit } = request.data;
+       const requesterId = request.auth.uid;
+
+       if (!ownerId || !roomId || !queId || typeof peopleLimit !== 'number') {
+           throw new HttpsError("invalid-argument", "引数が不正です。");
+       }
+
+       const queRef = db.doc(`users/${ownerId}/hostRoom/${roomId}/que/${queId}`);
+
+       try {
+           await db.runTransaction(async (transaction) => {
+               const queDoc = await transaction.get(queRef);
+
+               if (!queDoc.exists) {
+                   throw new HttpsError("not-found", "クイズが見つかりません。");
+               }
+
+               const makequeData = queDoc.data().makeque;
+               let currentCount = (makequeData && typeof makequeData.peopleCount === 'number') ? makequeData.peopleCount : 0;
+
+               if (peopleLimit > 0 && currentCount >= peopleLimit) {
+                   throw new HttpsError("resource-exhausted", "満員です。");
+               }
+
+               transaction.update(queRef, {
+                   'makeque.peopleCount': admin.firestore.FieldValue.increment(1)
+               });
+           });
+
+           logger.info(`User ${requesterId} joined quiz ${queId}.`);
+           return { result: "success" };
+
+       } catch (error) {
+           if (error instanceof HttpsError) throw error;
+           throw new HttpsError("internal", error.message);
+       }
+   });
+
+
+//exports.addcheckuser = onCall({ region: "us-central1", timeoutSeconds: 60 }, async (request) => {
+//       if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
+//
+//       const followerId = request.auth.uid;
+//       const followedId = request.data.followedId;
+//
+//       if (!followedId || followerId === followedId) throw new HttpsError
+//       ("invalid-argument", "IDが不正です。");
+//
+//       const followerRef = db.doc(`users/${followerId}`);
+//       const followedRef = db.doc(`users/${followedId}`);
+//
+//       try {
+//           const followedDoc = await followedRef.get();
+//           if (!followedDoc.exists) throw new HttpsError("not-found", "ユーザーが見つかりません。");
+//           const isPrivate = followedDoc.data().private === true;
+//
+//           if (isPrivate) {
+//               const allowMemberRef = db.doc
+//               (`users/${followedId}/allowMember/${followerId}`);
+//               const followerDoc = await followerRef.get();
+//               await allowMemberRef.set({
+//                   allowinfo: {
+//                       username: followerDoc.data().username || '',
+//                       id: followerId,
+//                       bool: false,
+//                   }
+//               });
+//           } else {
+//               await db.runTransaction(async (transaction) => {
+//                   transaction.update(followerRef, { 'checkNumber': admin.firestore.FieldValue.increment(1) });
+//                   transaction.update(followedRef, { 'checkerNumber': admin.firestore.FieldValue.increment(1) });
+//               });
+//
+//               const myCheckCollection = followerRef.collection('check');
+//               const alreadyExistsCheck = await myCheckCollection.where('id', 'array-contains', followedId).get();
+//               if (alreadyExistsCheck.empty) {
+//                   const availableDocQuery = await myCheckCollection.where('full', '==', false).limit(1).get();
+//                   if (!availableDocQuery.empty) {
+//                       await availableDocQuery.docs[0].ref.update({
+//                           id: admin.firestore.FieldValue.arrayUnion(followedId)
+//                       });
+//                   } else {
+//                       const countSnapshot = await myCheckCollection.count().get();
+//                       const newNumber = countSnapshot.data().count + 1;
+//                       await myCheckCollection.doc(`follow-stock${newNumber}-${followerId}`).set({
+//                           id: [followedId], full: false, number: newNumber
+//                       });
+//                   }
+//               }
+//
+//               const theirCheckerCollection = followedRef.collection('checker');
+//               const availableDocQuery = await theirCheckerCollection.where('full', '==', false).limit(1).get();
+//               if (!availableDocQuery.empty) {
+//                   const doc = availableDocQuery.docs[0];
+//                   if (doc.data().id.length < 1000) {
+//                       await doc.ref.update({ id: admin.firestore.FieldValue.arrayUnion(followerId) });
+//                   } else {
+//                       await doc.ref.update({ full: true });
+//                       const countSnapshot = await theirCheckerCollection.count().get();
+//                       const newNumber = countSnapshot.data().count + 1;
+//                       await theirCheckerCollection.doc(`follower-stock${newNumber}-${followedId}`).set({
+//                           id: [followerId], full: false, number: newNumber
+//                       });
+//                   }
+//               }
+//           }
+//           return { result: "success" };
+//       } catch (error) {
+//           throw new HttpsError("internal", error.message);
+//       }
+//   });
+
+
+exports.addallowuser = onCall({ region: "us-central1", timeoutSeconds: 60 }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
+
+    const followedId = request.auth.uid; // 承認する自分
+    const followerId = request.data.followedId; // 申請してきた相手
+
+    if (!followedId || !followerId || followerId === followedId) throw new HttpsError("invalid-argument", "IDが不正です。");
+
+    const followerRef = admin.firestore().doc(`users/${followerId}`);
+    const followedRef = admin.firestore().doc(`users/${followedId}`);
 
     try {
-      const tokenDoc = await tokenDocRef.get();
+        const followedDoc = await followedRef.get();
+        if (!followedDoc.exists) throw new HttpsError("not-found", "ユーザーが見つかりません。");
 
-      // 2. トークンがDBに存在するかチェック
-      if (!tokenDoc.exists) {
-        logger.warn(`Token not found in database: ${token}`);
-        return res.status(404).send(createHtmlResponse("Invalid or Expired Token", "This verification link is either invalid or has expired. Please request a new verification email."));
-      }
+        // 1. 相手（申請者）の 'check' リストに自分を追加
+        const updateFollowerList = (async () => {
+            const myCheckCollection = followerRef.collection('check');
+            const alreadyExistsCheck = await myCheckCollection.where('id', 'array-contains', followedId).limit(1).get();
 
-      const tokenData = tokenDoc.data();
-      const email = tokenData.email;
+            if (alreadyExistsCheck.empty) {
+                // リストに存在しない時だけ、ここでシャードを更新する（二重加算防止）
+                const shardId = Math.floor(Math.random() * 10).toString();
+                await Promise.all([
+                    followerRef.collection('shards').doc(shardId).set({ checkNumber: admin.firestore.FieldValue.increment(1) }, { merge: true }),
+                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: admin.firestore.FieldValue.increment(1) }, { merge: true })
+                ]);
 
-      // 3. トークンの有効期限をチェック
-      const expiresAt = tokenData.expiresAt.toDate();
-      if (expiresAt < new Date()) {
-        logger.warn(`Expired token used for email: ${email}. Token: ${token}`);
-        await tokenDocRef.delete(); // 期限切れのトークンは削除
-        return res.status(400).send(createHtmlResponse("Link Expired", "This verification link has expired. Please go back to the app and request a new one."));
-      }
+                const availableDocQuery = await myCheckCollection.where('full', '==', false).limit(1).get();
+                if (!availableDocQuery.empty) {
+                    await availableDocQuery.docs[0].ref.update({
+                        id: admin.firestore.FieldValue.arrayUnion(followedId)
+                    });
+                } else {
+                    const countSnapshot = await myCheckCollection.count().get();
+                    const newNumber = countSnapshot.data().count + 1;
+                    await myCheckCollection.doc(`follow-stock${newNumber}-${followerId}`).set({
+                        id: [followedId], full: false, number: newNumber
+                    });
+                }
+            }
+        })();
 
-      // 4. 【重要】検証済みフラグを新しいコレクションに保存
-      // これにより、アプリ側で検証完了をリアルタイムでリッスンできる
-      await db.collection("verifiedEmails").doc(email).set({
-        verified: true,
-        verifiedAt: admin.firestore.FieldValue.serverTimestamp(),
-        tokenUsed: token,
-      });
+        // 2. 自分（承認者）の 'checker' リストに相手を追加
+        const updateFollowedList = (async () => {
+            const theirCheckerCollection = followedRef.collection('checker');
+            const alreadyExistsChecker = await theirCheckerCollection.where('id', 'array-contains', followerId).limit(1).get();
+            if (alreadyExistsChecker.empty) {
+                const availableDocQuery = await theirCheckerCollection.where('full', '==', false).limit(1).get();
+                if (!availableDocQuery.empty) {
+                    const docSnap = availableDocQuery.docs[0];
+                    if (docSnap.data().id.length < 1000) {
+                        await docSnap.ref.update({ id: admin.firestore.FieldValue.arrayUnion(followerId) });
+                    } else {
+                        await docSnap.ref.update({ full: true });
+                        const countSnapshot = await theirCheckerCollection.count().get();
+                        const newNumber = countSnapshot.data().count + 1;
+                        await theirCheckerCollection.doc(`follower-stock${newNumber}-${followedId}`).set({
+                            id: [followerId], full: false, number: newNumber
+                        });
+                    }
+                } else {
+                    const countSnapshot = await theirCheckerCollection.count().get();
+                    const newNumber = countSnapshot.data().count + 1;
+                    await theirCheckerCollection.doc(`follower-stock${newNumber}-${followedId}`).set({
+                        id: [followerId], full: false, number: newNumber
+                    });
+                }
+            }
+        })();
 
-      // 5. 使用済みの検証トークンを削除して再利用を防ぐ
-      await tokenDocRef.delete();
+        // updateCounters を削除し、リスト更新のみを待機
+        await Promise.all([updateFollowerList, updateFollowedList]);
 
-      logger.info(`Successfully verified email: ${email}`);
-
-      // 6. 検証成功ページをユーザーに表示
-      return res.status(200).send(createHtmlResponse("✅ Email Verified!", `Your email address <strong>${email}</strong> has been successfully verified. You can now return to the app to complete your registration.`, true));
-
+        return { result: "success" };
     } catch (error) {
-      logger.error(`Error during token verification for token ${token}:`, error);
-      return res.status(500).send(createHtmlResponse("Error", "An unexpected error occurred while verifying your email. Please try again later."));
+        console.error("ADDALLOWUSER FAILED:", error);
+        throw new HttpsError("internal", error.message);
     }
-  }
-);
+});
+exports.addcheckuser = onCall({ region: "us-central1", timeoutSeconds: 60 }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
 
-/**
- * ユーザーに表示するHTMLページを生成するヘルパー関数
- * @param {string} title - ページのタイトル
- * @param {string} message - 表示するメッセージ
- * @param {boolean} isSuccess - 成功したかどうかでスタイルを変更
- * @returns {string} HTML文字列
- */
-function createHtmlResponse(title, message, isSuccess = false) {
-  const backgroundColor = isSuccess ? '#e8f5e9' : '#ffebee';
-  const textColor = isSuccess ? '#1b5e20' : '#b71c1c';
-  return `
-    <html>
-      <head>
-        <title>${title}</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif; background-color: #f5f5f5; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
-          .container { background-color: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); text-align: center; max-width: 400px; width: 90%; }
-          .status-box { padding: 20px; margin-bottom: 20px; border-radius: 4px; background-color: ${backgroundColor}; color: ${textColor}; }
-          h1 { font-size: 24px; color: #333; }
-          p { font-size: 16px; color: #555; line-height: 1.6; }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <div class="status-box">
-            <h1>${title}</h1>
-          </div>
-          <p>${message}</p>
-        </div>
-      </body>
-    </html>
-  `;
-}
+    const followerId = request.auth.uid;
+    const followedId = request.data.followedId;
 
-exports.createVerifiedUser = functions
-  .region("us-central1") // リージョンを合わせる
-  .https.onCall(async (data, context) => {
-    // 1. クライアントから渡されたデータを取得
-    const { email, password, name, username } = data;
+    if (!followedId || followerId === followedId) throw new HttpsError("invalid-argument", "IDが不正です。");
 
-    // 2. 入力データのバリデーション
-    if (!email || !password || !name || !username) {
-      throw new functions.https.HttpsError(
-        "invalid-argument",
-        "アカウント作成に必要な情報（email, password, name, username）が不足しています。",
-      );
-    }
-
-    // 3. Firestoreの`verifiedEmails`を再チェック（サーバーサイドでのセキュリティチェック）
-    const db = admin.firestore();
-    const verifiedEmailRef = db.collection("verifiedEmails").doc(email);
-    const verifiedEmailDoc = await verifiedEmailRef.get();
-
-    if (!verifiedEmailDoc.exists || !verifiedEmailDoc.data().verified) {
-        console.log(`不正なアカウント作成試行: ${email} はFirestoreで検証済みではありません。`);
-        throw new functions.https.HttpsError(
-            "permission-denied",
-            "このメールアドレスはサーバーで検証されていません。",
-        );
-    }
+    const followerRef = admin.firestore().doc(`users/${followerId}`);
+    const followedRef = admin.firestore().doc(`users/${followedId}`);
 
     try {
-      // 4. Firebase Authenticationでユーザーアカウントを作成
-      console.log(`アカウント作成を開始: ${email}`);
-      const userRecord = await admin.auth().createUser({
-        email: email,
-        password: password,
-        displayName: name, // displayNameに'name'をセット
-        emailVerified: true, // ★★★ emailVerifiedフラグをtrueに設定 ★★★
-      });
-      console.log(`Authアカウント作成成功: UID=${userRecord.uid}`);
-      const uid = userRecord.uid;
+        const followedDoc = await followedRef.get();
+        if (!followedDoc.exists) throw new HttpsError("not-found", "ユーザーが見つかりません。");
+        const isPrivate = followedDoc.data().private === true;
 
-      // 5. Firestoreに初期データを一括で作成（バッチ処理）
-      const batch = db.batch();
+        if (isPrivate) {
+            const allowMemberRef = admin.firestore().doc(`users/${followedId}/allowMember/${followerId}`);
+            const followerDoc = await followerRef.get();
+            await allowMemberRef.set({
+                allowinfo: {
+                    username: followerDoc.data().username || '',
+                    id: followerId,
+                    bool: false,
+                }
+            });
+        } else {
+            const batch = admin.firestore().batch();
+            const myCheckCollection = followerRef.collection('check');
+            const alreadyExistsCheck = await myCheckCollection.where('id', 'array-contains', followedId).get();
 
-      // users/{uid}
-      const userDocRef = db.collection("users").doc(uid);
-      batch.set(userDocRef, {
-        date: admin.firestore.FieldValue.serverTimestamp(),
-        name: name,
-        username: username,
-        email: email,
-        uid: uid,
-        massege: "データがありません",
-        checkNumber: 0,
-        checkerNumber: 0,
-        pushNumber: 1,
-        sub: "",
-        url1: "",
-        url2: "",
-        icon: "",
-        pushId: 1,
-        private: false,
-      });
+            if (alreadyExistsCheck.empty) {
+                // リストにいない時だけカウントを増やす（二重加算防止）
+                const shardId = Math.floor(Math.random() * 10).toString();
+                await Promise.all([
+                    followerRef.collection('shards').doc(shardId).set({ checkNumber: admin.firestore.FieldValue.increment(1) }, { merge: true }),
+                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: admin.firestore.FieldValue.increment(1) }, { merge: true })
+                ]);
 
-      // users/{uid}/check/{docId}
-      const checkDocRef = userDocRef.collection("check").doc(`follow-stock1-${uid}`);
-      batch.set(checkDocRef, { id: [], full: false, number: 1 });
+                const availableDocQuery = await myCheckCollection.where('full', '==', false).limit(1).get();
+                if (!availableDocQuery.empty) {
+                    batch.update(availableDocQuery.docs[0].ref, {
+                        id: admin.firestore.FieldValue.arrayUnion(followedId)
+                    });
+                } else {
+                    const countSnapshot = await myCheckCollection.count().get();
+                    const newNumber = countSnapshot.data().count + 1;
+                    const newCheckDocRef = myCheckCollection.doc(`follow-stock${newNumber}-${followerId}`);
+                    batch.set(newCheckDocRef, {
+                        id: [followedId], full: false, number: newNumber
+                    });
+                }
+            }
 
-      // users/{uid}/checker/{docId}
-      const checkerDocRef = userDocRef.collection("checker").doc(`follower-stock1-${uid}`);
-      batch.set(checkerDocRef, { id: [], full: false, number: 1 });
-
-      // usersList/{username}
-      const userListDocRef = db.collection("usersList").doc(username);
-      batch.set(userListDocRef, { uid: uid });
-
-      // ★注意: FCMトークンのドキュメントは、ここでは作成しません。
-      // クライアント側でログイン後に最新のトークンを保存する方が確実なため。
-
-      // バッチ処理を実行
-      await batch.commit();
-      console.log(`Firestoreの初期データ作成完了: UID=${uid}`);
-
-      // 6. 成功レスポンスをクライアントに返す
-      return { success: true, uid: uid };
-
+            const theirCheckerCollection = followedRef.collection('checker');
+            const theirAvailableQuery = await theirCheckerCollection.where('full', '==', false).limit(1).get();
+            if (!theirAvailableQuery.empty) {
+                const doc = theirAvailableQuery.docs[0];
+                if (doc.data().id.length < 1000) {
+                    batch.update(doc.ref, { id: admin.firestore.FieldValue.arrayUnion(followerId) });
+                } else {
+                    batch.update(doc.ref, { full: true });
+                    const countSnapshot = await theirCheckerCollection.count().get();
+                    const newNumber = countSnapshot.data().count + 1;
+                    const newCheckerDocRef = theirCheckerCollection.doc(`follower-stock${newNumber}-${followedId}`);
+                    batch.set(newCheckerDocRef, {
+                        id: [followerId], full: false, number: newNumber
+                    });
+                }
+            }
+            await batch.commit();
+        }
+        return { result: "success" };
     } catch (error) {
-      console.error("サーバーでのアカウント作成中にエラー:", error);
-      let message = "サーバーで不明なエラーが発生しました。";
-      if (error.code === 'auth/email-already-exists') {
-          message = "このメールアドレスは既に使用されています。";
-      }
-      // エラーをクライアントに伝える
-      throw new functions.https.HttpsError("internal", message, error);
+        console.error("addcheckuser error:", error);
+        throw new HttpsError("internal", error.message);
     }
-  });
+});
+exports.deletecheckuser = onCall({ region: "us-central1", timeoutSeconds: 60 }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
+
+    const followerId = request.auth.uid; // 自分
+    const followedId = request.data.followedId; // 相手
+
+    if (!followedId || followerId === followedId) throw new HttpsError("invalid-argument", "Invalid user ID.");
+
+    const followerRef = admin.firestore().doc(`users/${followerId}`);
+    const followedRef = admin.firestore().doc(`users/${followedId}`);
+
+    try {
+        // 1. 自分の 'check' サブコレクションから相手を削除
+        const updateMyCheck = (async () => {
+            const myCheckCollection = followerRef.collection('check');
+            const snapshot = await myCheckCollection.where('id', 'array-contains', followedId).limit(1).get();
+
+            if (!snapshot.empty) {
+                // リストに存在する時だけカウントを減らす（二重減算防止）
+                const shardId = Math.floor(Math.random() * 10).toString();
+                await Promise.all([
+                    followerRef.collection('shards').doc(shardId).set({ checkNumber: admin.firestore.FieldValue.increment(-1) }, { merge: true }),
+                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: admin.firestore.FieldValue.increment(-1) }, { merge: true }),
+                    snapshot.docs[0].ref.update({
+                        id: admin.firestore.FieldValue.arrayRemove(followedId),
+                        full: false
+                    })
+                ]);
+            }
+        })();
+
+        // 2. 相手の 'checker' サブコレクションから自分を削除
+        const updateTheirChecker = (async () => {
+            const theirCheckerCollection = followedRef.collection('checker');
+            const snapshot = await theirCheckerCollection.where('id', 'array-contains', followerId).limit(1).get();
+            if (!snapshot.empty) {
+                await snapshot.docs[0].ref.update({
+                    id: admin.firestore.FieldValue.arrayRemove(followerId),
+                    full: false
+                });
+            }
+        })();
+
+        await Promise.all([updateMyCheck, updateTheirChecker]);
+
+        return { result: "success" };
+    } catch (error) {
+        console.error("deletecheckuser error:", error);
+        throw new HttpsError("internal", error.message);
+    }
+});
+exports.deleteallowuser = onCall({ region: "us-central1", timeoutSeconds: 60 }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
+
+    const followedId = request.auth.uid; // 自分（承認した人）
+    const followerId = request.data.followedId; // 相手（申請された人）
+
+    if (!followerId || followerId === followedId) throw new HttpsError("invalid-argument", "Invalid user ID.");
+
+    const followerRef = admin.firestore().doc(`users/${followerId}`);
+    const followedRef = admin.firestore().doc(`users/${followedId}`);
+
+    try {
+        // 1. 相手側の 'check' リストから自分を削除し、カウントを減らす
+        const updateFollowerCheck = (async () => {
+            const followerCheckCollection = followerRef.collection('check');
+            const snapshot = await followerCheckCollection.where('id', 'array-contains', followedId).limit(1).get();
+
+            if (!snapshot.empty) {
+                // ここでカウントを減らす（二重減算防止の要）
+                const shardId = Math.floor(Math.random() * 10).toString();
+                await Promise.all([
+                    followerRef.collection('shards').doc(shardId).set({ checkNumber: admin.firestore.FieldValue.increment(-1) }, { merge: true }),
+                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: admin.firestore.FieldValue.increment(-1) }, { merge: true }),
+                    snapshot.docs[0].ref.update({
+                        id: admin.firestore.FieldValue.arrayRemove(followedId),
+                        full: false
+                    })
+                ]);
+            }
+        })();
+
+        // 2. 自分の 'checker' リストから相手を削除
+        const updateMyChecker = (async () => {
+            const myCheckerCollection = followedRef.collection('checker');
+            const snapshot = await myCheckerCollection.where('id', 'array-contains', followerId).limit(1).get();
+            if (!snapshot.empty) {
+                await snapshot.docs[0].ref.update({
+                    id: admin.firestore.FieldValue.arrayRemove(followerId),
+                    full: false
+                });
+            }
+        })();
+
+        await Promise.all([updateFollowerCheck, updateMyChecker]);
+
+        return { result: "success" };
+    } catch (error) {
+        console.error("deleteallowuser error:", error);
+        throw new HttpsError("internal", error.message);
+    }
+});
+
+   exports.createRoom = onCall({ region: "us-central1" }, async (request) => {
+       if (!request.auth) {
+           throw new HttpsError("unauthenticated", "ログインが必要です。");
+       }
+       const uid = request.auth.uid;
+       const data = request.data;
+       const peopleCount = data.peopleCount || 0;
+       const queCount = data.queCount || 0;
+
+       if (peopleCount * queCount > 500) {
+           throw new HttpsError("invalid-argument", "制限を超えています。");
+       }
+
+       try {
+           const docRef = db.collection('users').doc(uid).collection('hostRoom').doc();
+           await docRef.set({
+               'date': admin.firestore.FieldValue.serverTimestamp(),
+               'owner': uid,
+               'delete': false,
+               'makeroom': {
+                   'id': docRef.id,
+                   'roomname': data.roomname,
+                   'roomsub': data.roomsub,
+                   'roompassword': data.roompassword,
+                   'openmode': data.openmode,
+                   'openlimit': data.openlimit,
+                   'plan': data.plan,
+                   'queCount': data.queCount,
+                   'queLimit': data.queCount,
+                   'peopleCount': data.peopleCount,
+                   'peopleLimit': data.peopleCount,
+                   'cap': data.cap,
+               }
+           });
+           return { status: "success", roomId: docRef.id };
+       } catch (error) {
+           throw new HttpsError("internal", error.message);
+       }
+   });
+
+   exports.updateRoom = onCall({ region: "us-central1" }, async (request) => {
+       if (!request.auth) {
+           throw new HttpsError("unauthenticated", "ログインが必要です。");
+       }
+       const uid = request.auth.uid;
+       const data = request.data;
+
+       const roomRef = db.collection('users').doc(uid).collection('hostRoom').doc(data.roomId);
+       const updateData = { 'date': admin.firestore.FieldValue.serverTimestamp() };
+       if (data.roomname !== undefined) updateData['makeroom.roomname'] = data.roomname;
+       if (data.roomsub !== undefined) updateData['makeroom.roomsub'] = data.roomsub;
+       if (data.roompassword !== undefined) updateData['makeroom.roompassword'] = data.roompassword;
+       if (data.openlimit !== undefined) updateData['makeroom.openlimit'] = data.openlimit;
+
+       await roomRef.update(updateData);
+       return { status: "success" };
+   });
+
+   exports.createQue = onCall({ region: "us-central1" }, async (request) => {
+       if (!request.auth) {
+         throw new HttpsError("unauthenticated", "認証が必要です。");
+       }
+       const uid = request.auth.uid;
+       const { roomId, icon, title, sub, queList, starttime: starttimeStr, endtime: endtimeStr } = request.data;
+
+       const queCount = queList.length;
+       const startTimestamp = admin.firestore.Timestamp.fromDate(new Date(starttimeStr));
+       let endTimestamp = startTimestamp;
+       if (endtimeStr) endTimestamp = admin.firestore.Timestamp.fromDate(new Date(endtimeStr));
+
+       try {
+         const newQueId = await db.runTransaction(async (transaction) => {
+           const roomRef = db.collection('users').doc(uid).collection('hostRoom').doc(roomId);
+           const roomDoc = await transaction.get(roomRef);
+
+           if (!roomDoc.exists) {
+             throw new HttpsError("not-found", "指定されたルームが見つかりません。");
+           }
+
+           const peopleLimitFromDb = parseInt(roomDoc.data().makeroom.peopleLimit, 10) || 0;
+           const queRef = roomRef.collection('que').doc();
+
+           // 問題全体の基本データ
+           transaction.set(queRef, {
+             'date': admin.firestore.FieldValue.serverTimestamp(),
+             'id': queRef.id,
+             'delete': false,
+             'fin': false,
+             'makeque': {
+               'icon': icon || '',
+               'title': title,
+               'sub': sub || '',
+               'queCount': queCount,
+               'starttime': startTimestamp,
+               'endtime': endTimestamp,
+               'finhand': false,
+               'peopleCount': 0,
+               'peopleLimit': peopleLimitFromDb,
+             }
+           });
+
+           // ★ 修正：大規模対応のため slots 生成ループを削除し、分散カウンター（シャード）を初期化
+           for (let i = 0; i < 10; i++) {
+             transaction.set(queRef.collection('shards').doc(i.toString()), { peopleCount: 0 });
+           }
+
+           let qCounter = 0;
+           for (const q of queList) {
+             qCounter++;
+             const qListRef = queRef.collection('queList').doc();
+
+             // ★ 修正：makecontent の中身となるオブジェクトを直接作成
+             let mData = {
+               'date': admin.firestore.FieldValue.serverTimestamp(),
+               'id': qListRef.id,
+               'type': q.type,
+               'title': q.title,
+               'truePoint': parseInt(q.truePoint, 10) || 0,
+               'falsePoint': parseInt(q.falsePoint, 10) || 0,
+               'answer': q.answer,
+               'contentList': q.wordList || [],
+               'carful':q.carful || '',// Flutterが length を取る配列
+             };
+
+             // 選択問題なら同じ階層に voteCount を入れる（二重にしない）
+             if (q.type === '選択問題' && q.wordList) {
+               mData['voteCount'] = Array(q.wordList.length).fill(0);
+             }
+
+             // ここで 'makecontent': mData とすることで、mDataの中身が直接入る
+             transaction.set(qListRef, {
+               'count': qCounter,
+               'makecontent': mData
+             });
+           }
+
+           transaction.update(roomRef, {
+             'makeroom.queCount': admin.firestore.FieldValue.increment(-queCount)
+           });
+
+           return queRef.id;
+         });
+
+         return { success: true, queId: newQueId };
+       } catch (error) {
+         console.error("createQue Error: ", error);
+         throw new HttpsError("internal", error.message);
+       }
+     });
+
+   exports.updateAnswer = onCall({ region: "us-central1" }, async (request) => {
+       if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
+       const uid = request.auth.uid;
+       const { myid, roomid, queid, guessList } = request.data;
+
+       const baseRef = db.collection("users").doc(myid).collection("hostRoom").doc(roomid).collection("que").doc(queid);
+
+       try {
+           await db.runTransaction(async (transaction) => {
+               // 1. サーバー側で最新の期限と終了フラグを直接取得
+               const queSnap = await transaction.get(baseRef);
+               if (!queSnap.exists) {
+                   throw new HttpsError("not-found", "問題が見つかりません。");
+               }
+
+               const queData = queSnap.data();
+               const serverNowMillis = admin.firestore.Timestamp.now().toMillis();
+               const startTime = queData.makeque.starttime;
+               const endTime = queData.makeque.endtime;
+               const isFinHand = queData.makeque.finhand;
+
+               // 期限チェック
+               if (startTime && endTime && startTime.toMillis() !== endTime.toMillis()) {
+                   if (serverNowMillis > endTime.toMillis()) {
+                       throw new HttpsError("deadline-exceeded", "回答期限を過ぎています。");
+                   }
+               }
+               if (isFinHand === true) {
+                   throw new HttpsError("deadline-exceeded", "ホストによって終了されました。");
+               }
+
+               // ==========================================
+               // ★重要：【事前読み取りフェーズ】
+               // 書き込みを行う前に、必要な snapshot をすべて取得する
+               // ==========================================
+               const snapshots = {};
+               for (const que of guessList) {
+                   if (que.type === '選択問題') {
+                       const qListRef = baseRef.collection("queList").doc(que.id);
+                       snapshots[que.id] = await transaction.get(qListRef);
+                   }
+               }
+
+               // ==========================================
+               // ★重要：【書き込みフェーズ】
+               // すべての読み取りが終わったので、ここで update / set を行う
+               // ==========================================
+               for (const que of guessList) {
+                   const qListRef = baseRef.collection("queList").doc(que.id);
+                   const userDocRef = qListRef.collection("users").doc(uid);
+
+                   let finalGuess = "";
+                   let updateData = {};
+
+                   if (que.type === '選択問題') {
+                       finalGuess = que.guess;
+                       updateData = {
+                           'makeanswer': {
+                               'date': admin.firestore.FieldValue.serverTimestamp(),
+                               'id': uid,
+                               'vote': parseInt(que.newVote),
+                               'guess': finalGuess,
+                               'title': que.title,
+                           }
+                       };
+
+                       const snapshot = snapshots[que.id];
+                       if (snapshot && snapshot.exists) {
+                           const data = snapshot.data();
+                           if (data.makecontent && data.makecontent.voteCount) {
+                               let vCount = [...data.makecontent.voteCount];
+                               const vOld = parseInt(que.vote);
+                               const vNew = parseInt(que.newVote);
+                               if (vCount[vOld] !== undefined && vCount[vOld] > 0) vCount[vOld] -= 1;
+                               if (vCount[vNew] !== undefined) vCount[vNew] += 1;
+                               transaction.update(qListRef, { 'makecontent.voteCount': vCount });
+                           }
+                       }
+
+                       // 選択問題의 ユーザー 回答を 保存
+                       transaction.set(userDocRef, updateData, { merge: true });
+
+                   } else if (que.type === '記述問題') {
+                       finalGuess = (que.newGuess && que.newGuess !== '') ? que.newGuess : que.guess;
+                       updateData = {
+                           'makeanswer.date': admin.firestore.FieldValue.serverTimestamp(),
+                           'makeanswer.id': uid,
+                           'makeanswer.guess': finalGuess,
+                           'makeanswer.title': que.title,
+                       };
+                       // 記述問題のユーザー回答を更新
+                       transaction.update(userDocRef, updateData);
+                   }
+               }
+
+               // 全体回答完了フラグの更新
+               // ★ 修正：新構造の answeredUsers サブコレクション内の自分のドキュメントを更新
+               const answeredUserRef = baseRef.collection("answeredUsers").doc(uid);
+               transaction.set(answeredUserRef, {
+                   'makeanswer': { 'date': admin.firestore.FieldValue.serverTimestamp() }
+               }, { merge: true });
+           });
+           return { status: "success" };
+       } catch (error) {
+           console.error("Update Error Details:", error);
+           if (error instanceof HttpsError) throw error;
+           throw new HttpsError("internal", error.message);
+       }
+   });
+
+   exports.participateInQuiz = onCall({ region: "us-central1" }, async (request) => {
+       if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
+       const uid = request.auth.uid;
+       const { ownerId, roomId, queId, answers } = request.data;
+       const queDocRef = db.doc(`users/${ownerId}/hostRoom/${roomId}/que/${queId}`);
+       const userPlaylistRef = db.doc(`users/${uid}/playlist/${roomId}`);
+
+       try {
+           await db.runTransaction(async (transaction) => {
+               // --- 1. すべての読み取りを最初に行う（Firestoreトランザクションの鉄則） ---
+
+               // 問題基本情報の取得
+               const queSnap = await transaction.get(queDocRef);
+               if (!queSnap.exists) throw new HttpsError("not-found", "問題が見つかりません。");
+               const queData = queSnap.data();
+
+               // 分散カウンター（シャード）をすべて読み取る
+               const shardRefs = [];
+               for (let i = 0; i < 10; i++) {
+                   shardRefs.push(queDocRef.collection("shards").doc(i.toString()));
+               }
+               const shardSnaps = await Promise.all(shardRefs.map(ref => transaction.get(ref)));
+
+               // 現在の合計参加人数を計算
+               let currentTotalPeople = 0;
+               shardSnaps.forEach(s => {
+                   if (s.exists) currentTotalPeople += (s.data().peopleCount || 0);
+               });
+
+               // 二重参加の防止チェック
+               const answeredUserRef = queDocRef.collection("answeredUsers").doc(uid);
+               const answeredUserSnap = await transaction.get(answeredUserRef);
+               if (answeredUserSnap.exists) throw new HttpsError("already-exists", "既に回答済みです。");
+
+               // 選択問題のマスターデータを事前に取得（書き込み用）
+               const qListSnaps = {};
+               for (const ans of answers) {
+                   if (ans.type === '選択問題') {
+                       const qListRef = queDocRef.collection("queList").doc(ans.id);
+                       qListSnaps[ans.id] = await transaction.get(qListRef);
+                   }
+               }
+
+               // --- 2. 判定ロジック（ここを通過した者だけが書き込める） ---
+
+               // 定員チェック（最終審判：このトランザクションが成功する時点で、絶対にLimitを超えない）
+               if (currentTotalPeople >= queData.makeque.peopleLimit) {
+                   throw new HttpsError("resource-exhausted", "満員です。");
+               }
+
+               // 期限・手動終了の判定
+               const serverNowMillis = admin.firestore.Timestamp.now().toMillis();
+               const startTime = queData.makeque.starttime;
+               const endTime = queData.makeque.endtime;
+               const isFinHand = queData.makeque.finhand;
+
+               if (startTime && endTime && startTime.toMillis() !== endTime.toMillis()) {
+                   if (serverNowMillis > endTime.toMillis()) {
+                       throw new HttpsError("deadline-exceeded", "回答期限を過ぎています。");
+                   }
+               }
+
+               if (isFinHand === true) {
+                   throw new HttpsError("deadline-exceeded", "ホストによって終了されました。");
+               }
+
+               // --- 3. 書き込み処理（ここからは純粋なデータ更新） ---
+               const serverNow = admin.firestore.Timestamp.now();
+
+               // ランダムなシャードを選択してカウントアップ
+               const randomShardId = Math.floor(Math.random() * 10).toString();
+               transaction.update(queDocRef.collection("shards").doc(randomShardId), {
+                   peopleCount: admin.firestore.FieldValue.increment(1)
+               });
+
+               // ユーザーのプレイリストを更新
+               transaction.set(userPlaylistRef, {
+                   date: serverNow,
+                   ids: {
+                       myid: ownerId,
+                       roomid: roomId
+                   }
+               }, { merge: true });
+
+               // 参加者リストへの追加（UID固定）
+               transaction.set(answeredUserRef, {
+                   makeanswer: { date: serverNow, id: uid }
+               });
+
+               // 各設問への回答保存
+               for (const ans of answers) {
+                   const qListRef = queDocRef.collection("queList").doc(ans.id);
+
+                   // ユーザー個別の回答
+                   transaction.set(qListRef.collection("users").doc(uid), {
+                       makeanswer: {
+                           date: serverNow, id: uid, vote: ans.vote,
+                           guess: ans.guess, title: ans.title, type: ans.type
+                       }
+                   });
+
+                   // 選択問題の統計（voteCount）の更新
+                   if (ans.type === '選択問題') {
+                       const qListData = qListSnaps[ans.id].data();
+                       if (qListData && qListData.makecontent && qListData.makecontent.voteCount) {
+                           let vCount = [...qListData.makecontent.voteCount];
+                           const voteIdx = parseInt(ans.vote);
+                           if (vCount[voteIdx] !== undefined) {
+                               vCount[voteIdx] += 1;
+                               transaction.update(qListRef, { "makecontent.voteCount": vCount });
+                           }
+                       }
+                   }
+               }
+           });
+           return { status: "OK" };
+       } catch (error) {
+           console.error("Error in participateInQuiz:", error);
+           if (error instanceof HttpsError) throw error;
+           throw new HttpsError("internal", error.message);
+       }
+   });
+
+   exports.checkTimeLimit = onCall({ region: "us-central1" }, async (request) => {
+       if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
+
+       try {
+           const { timeLimit: clientLimitStr } = request.data;
+
+           if (!clientLimitStr) {
+               throw new HttpsError("invalid-argument", "timeLimitが空です。");
+           }
+
+           // 文字列からDateオブジェクトを作成
+           const limitDate = new Date(clientLimitStr);
+           if (isNaN(limitDate.getTime())) {
+               throw new HttpsError("invalid-argument", "不正な日付形式です。");
+           }
+
+           const serverNow = Date.now();
+           const limitMillis = limitDate.getTime();
+
+           // サーバー時刻が期限より前なら true
+           return { isInTime: serverNow < limitMillis };
+       } catch (error) {
+           console.error("checkTimeLimit Error:", error);
+           throw new HttpsError("internal", error.message);
+       }
+   });

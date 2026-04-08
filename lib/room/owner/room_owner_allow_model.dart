@@ -19,7 +19,6 @@ class RoomOwnerAllowModel extends ChangeNotifier{
   bool reFetchListBool = false;
   bool? allowListNullCheck;
   String? id;
-  String? email;
   String? name;
   String? username;
   String? idPath;
@@ -142,7 +141,6 @@ class RoomOwnerAllowModel extends ChangeNotifier{
       final Timestamp? time = data['date'];
       final s = time?.toDate();
       final date = '${s?.year}/${s?.month}/${s?.day} ${s?.hour}:${s?.minute}';
-      final String? email = 'email';
       final String? name = data['name'];
       final String? username = data['username'];
       final int? checkNumber = data['checkNumber'];
@@ -155,7 +153,6 @@ class RoomOwnerAllowModel extends ChangeNotifier{
         list.add({
           'id':id,
           'date': date,
-          'email':email,
           'name':name,
           'username':username,
           'checkNumber':checkNumber,

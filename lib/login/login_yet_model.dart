@@ -15,6 +15,28 @@ class LoginYetModel extends ChangeNotifier{
   String? password;
   String? repassword;
 
+  // 選択されたタイムゾーンIDを保持する (例: "Asia/Tokyo")
+  String? selectedTimezoneId;
+
+  // タイムゾーンIDの一覧を保持する
+  List<String> timezoneIds = [];
+
+  // モデル初期化時にタイムゾーン関連のデータを設定
+  LoginYetModel() {
+    _initTimezones();
+  }
+
+  void _initTimezones() async {
+    // ここでタイムゾーンの一覧とデフォルト値を設定
+    // 詳細はLoginYetPageのStateで実装するため、ここでは空でもOK
+  }
+
+  // 選択されたタイムゾーンを更新するメソッド
+  void setTimezone(String timezoneId) {
+    selectedTimezoneId = timezoneId;
+    notifyListeners();
+  }
+
   String? uid;
 
   bool isLoading = false;

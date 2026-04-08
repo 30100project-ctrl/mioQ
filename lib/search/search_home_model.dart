@@ -1,5 +1,8 @@
 
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:qganizer/domain/followerinfo.dart';
@@ -9,7 +12,6 @@ import '../domain/queinfo.dart';
 
 class SearchHomeModel extends ChangeNotifier{
   final usernameController = TextEditingController();
-  final emailController = TextEditingController();
   final idController = TextEditingController();
   final passwordController = TextEditingController();
   final rePasswordController = TextEditingController();
@@ -19,7 +21,6 @@ class SearchHomeModel extends ChangeNotifier{
   String? inusername;
   String? myname;
   String? myusername;
-  String? email;
   String? username = '';
   String? usernames;
   String? password;
@@ -66,7 +67,31 @@ class SearchHomeModel extends ChangeNotifier{
   var lastDoc;
 
   bool isLoading = false;
+
+  // ★ 2. isButtonLoadingフラグを追加 ★
+  bool _isButtonLoading = false;
+  bool get isButtonLoading => _isButtonLoading;
+
+  StreamSubscription? _allowMemberSubscription;
+
+  bool _isDisposed = false;
+
+  // ★ 3. Cloud Functionsのインスタンスを準備 ★
+  final functions = FirebaseFunctions.instanceFor(region: "us-central1");
   bool checkUid = false;
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+
+    super.dispose();
+  }
+
+  void safeNotifyListeners() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
 
   void startLoading(){
     isLoading = true;
@@ -78,13 +103,9 @@ class SearchHomeModel extends ChangeNotifier{
 
   void setName(String name){
     this.name = name;
-    notifyListeners();
+    safeNotifyListeners();
   }
 
-  void setEmail(String email){
-    this.email = email;
-    notifyListeners();
-  }
   void setPassword(String password){
     this.password = password;
     notifyListeners();
@@ -261,7 +282,7 @@ class SearchHomeModel extends ChangeNotifier{
     notifyListeners();
   }
 
-  void fetchUser(id) async{
+  Future fetchUser(id) async{
     startLoading();
     final DocumentSnapshot<Map<String, dynamic>> snapshots =
     await FirebaseFirestore.instance.collection('users').doc(id).get();
@@ -282,176 +303,196 @@ class SearchHomeModel extends ChangeNotifier{
       final snapshots =
       await FirebaseFirestore.instance
           .collection('users').doc(id)
-          .collection('allowMember').doc(uid).snapshots();
-      snapshots.listen((snapshot) {
-        final data = snapshot.data();
+          .collection('allowMember').doc(uid).get();
+        final data = snapshots.data();
         if(data == null){
           requestUserBool = null;
         }else{
           requestUserBool = data['allowinfo']['bool'];
         }
-      });
       notifyListeners();
     }
-      checkuser(id,this.private);
+      checkuser(id,this.private!);
     endingLoading();
       notifyListeners();
   }
 
-  void checkuser(id,private) async{
-    startLoading();
+  Future checkuser(id,private) async {
     final DocumentSnapshot<Map<String, dynamic>> mySnapshots =
     await FirebaseFirestore.instance.collection('users').doc(id).get();
     final mydata = mySnapshots.data();
-    this.myCheckNumber = mydata?['checkNumber'] == null ? 0 : mydata?['checkNumber'];
+    this.followNumber = null;
+    this.myCheckNumber = mydata?['checkNumber'] ?? 0;
+
     final uid = FirebaseAuth.instance.currentUser!.uid;
     final QuerySnapshot<Map<String, dynamic>> snapshots =
-    await FirebaseFirestore.instance.collection('users').doc(uid).
-    collection('check').where('id',arrayContains: id).get();
-    List<prewwww>? Prewwww = snapshots.docs.map((DocumentSnapshot document) {
-      Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
-      final List id = data['id'];
-      final number = data['number'];
-      followDataCount = id.length;
-      followNumber = number;
-      list.add({
-        id
-      });
-      return prewwww(
-          id
-      );
-    }).toList();
-    this.Prewwww = Prewwww;
-    notifyListeners();
-      if(idList.contains(id)){
-        this.checkbool = true;
-      }else{
-        this.checkbool = false;
-      }
+    await FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('check')
+        .where('id', arrayContains: id)
+        .get();
 
-    if(private == true){
+    if (snapshots.docs.isNotEmpty) {
+      this.checkbool = true;
+      // 必要であれば、followNumberなどのプロパティをここで設定
+      final data = snapshots.docs.first.data();
+      followNumber = data['number'];
+    } else {
+      this.checkbool = false;
+      followNumber = null;
+    }
+
+    if (private == true) {
       final uid = FirebaseAuth.instance.currentUser!.uid;
-      final snapshots =
-      await FirebaseFirestore.instance
+
+      final DocumentSnapshot<Map<String, dynamic>>
+      stream = await FirebaseFirestore.instance
           .collection('users').doc(id)
-          .collection('allowMember').doc(uid).snapshots();
-      snapshots.listen((snapshot) {
-        final data = snapshot.data();
-        if(data == null){
+          .collection('allowMember').doc(uid)
+          .get();
+
+
+        final data = stream.data();
+        if (data == null) {
           requestUserBool = null;
-        }else{
+        } else {
           requestUserBool = data['allowinfo']['bool'];
         }
-      });
+        safeNotifyListeners();
+    }
+    safeNotifyListeners();
+  }
+
+  // Future<void> addcheckuser({id}) async{
+  //   final uid = FirebaseAuth.instance.currentUser!.uid;
+  //   final followSnapshot =
+  //   await FirebaseFirestore.instance.collection('users').doc(uid).
+  //   collection('check').where('full', isEqualTo: false).get();
+  //   List<prewwww>? Prewwww = followSnapshot.docs.map((DocumentSnapshot document) {
+  //     Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
+  //     final List id = data['id'];
+  //     final number = data['number'];
+  //     followDataCount = id.length;
+  //     followNumber = number;
+  //     list.add({
+  //       id
+  //     });
+  //     return prewwww(
+  //         id
+  //     );
+  //   }).toList();
+  //   this.Prewwww = Prewwww;
+  //   if (followDataCount! + 1 <= 5000){
+  //     final doc = FirebaseFirestore.instance
+  //         .collection('users').doc(uid)
+  //         .collection('check').doc('follow-stock$followNumber-$uid');
+  //
+  //     await doc.update({
+  //       'id': FieldValue.arrayUnion([id]),
+  //     }
+  //     );
+  //   }
+  //
+  //
+  //
+  //   final mysnapshot =
+  //   await FirebaseFirestore.instance
+  //       .collection('users').doc(uid).get();
+  //   final mydata = mysnapshot.data();
+  //   this.myname = mydata?['name'];
+  //   this.myusername = mydata?['username'];
+  //
+  //   final followerSnapshot =
+  //   await FirebaseFirestore.instance.collection('users').doc(id).
+  //   collection('checker').where('full', isEqualTo: false).get();
+  //   List<Follower>? follower = followerSnapshot.docs.map((DocumentSnapshot document) {
+  //     Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
+  //     final List id = data['id'];
+  //     final number = data['number'];
+  //     followerDataCount = id.length;
+  //     followerNumber = number;
+  //     list.add({
+  //       id
+  //     });
+  //     return Follower(
+  //         id
+  //     );
+  //   }).toList();
+  //   this.follower = follower;
+  //
+  //   if (followerDataCount! + 1 <= 1000){
+  //     final doc = FirebaseFirestore.instance
+  //         .collection('users').doc(id)
+  //         .collection('checker').doc('follower-stock$followerNumber-$id');
+  //
+  //     await doc.update({
+  //       'id': FieldValue.arrayUnion([uid]),
+  //     }
+  //     );
+  //   }else if(followerDataCount! + 1 > 1000){
+  //     final doc = FirebaseFirestore.instance
+  //         .collection('users').doc(id)
+  //         .collection('checker').doc('follower-stock$followerNumber-$id');
+  //
+  //     await doc.update({
+  //       'full': true,
+  //     }
+  //     );
+  //     final doc2 = FirebaseFirestore.instance
+  //         .collection('users').doc(id)
+  //         .collection('checker').doc('follower-stock${followerNumber! + 1}-$id');
+  //
+  //     await doc2.set({
+  //       'id':[uid],
+  //       'full':false,
+  //       'number':followerNumber! + 1,
+  //     });
+  //   }
+  //
+  //   final doc3 = FirebaseFirestore.instance.
+  //   collection('users').doc(uid);
+  //   await doc3.update({
+  //     'checkNumber': FieldValue.increment(1),
+  //   },);
+  //
+  //
+  //   final doc4 = FirebaseFirestore.instance
+  //       .collection('users').doc(id);
+  //   await doc4.update({
+  //     'checkerNumber': FieldValue.increment(1),
+  //   },);
+  //
+  //   notifyListeners();
+  // }
+  Future<void> addcheckuser({required String id}) async {
+    if (_isButtonLoading) return;
+    _isButtonLoading = true;
+    notifyListeners(); // インジケーター表示の「きっかけ」
+
+    try {
+      final callable = functions.httpsCallable('addcheckuser');
+      await callable.call({'followedId': id});
+      print("'addcheckuser' in SearchHomeModel called successfully.");
+
+      // 成功したら、UIの状態を楽観的に更新
+      checkbool = true;
+      idList.add(id);
+
+    } catch (e) {
+      print("Error calling addcheckuser in SearchHomeModel: $e");
+      // エラーが起きたら何もしない、またはUIを元に戻す
+    } finally {
+      _isButtonLoading = false;
+      // 最終的な整合性を取るために、ユーザー情報を再フェッチ
+      await fetchUser(id);
       notifyListeners();
     }
-      endingLoading();
-    notifyListeners();
   }
-
-  Future<void> addcheckuser({id}) async{
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-    final followSnapshot =
-    await FirebaseFirestore.instance.collection('users').doc(uid).
-    collection('check').where('full', isEqualTo: false).get();
-    List<prewwww>? Prewwww = followSnapshot.docs.map((DocumentSnapshot document) {
-      Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
-      final List id = data['id'];
-      final number = data['number'];
-      followDataCount = id.length;
-      followNumber = number;
-      list.add({
-        id
-      });
-      return prewwww(
-          id
-      );
-    }).toList();
-    this.Prewwww = Prewwww;
-    if (followDataCount! + 1 <= 5000){
-      final doc = FirebaseFirestore.instance
-          .collection('users').doc(uid)
-          .collection('check').doc('follow-stock$followNumber-$uid');
-
-      await doc.update({
-        'id': FieldValue.arrayUnion([id]),
-      }
-      );
-    }
-
-
-
-    final mysnapshot =
-    await FirebaseFirestore.instance
-        .collection('users').doc(uid).get();
-    final mydata = mysnapshot.data();
-    this.myname = mydata?['name'];
-    this.myusername = mydata?['username'];
-
-    final followerSnapshot =
-    await FirebaseFirestore.instance.collection('users').doc(id).
-    collection('checker').where('full', isEqualTo: false).get();
-    List<Follower>? follower = followerSnapshot.docs.map((DocumentSnapshot document) {
-      Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
-      final List id = data['id'];
-      final number = data['number'];
-      followerDataCount = id.length;
-      followerNumber = number;
-      list.add({
-        id
-      });
-      return Follower(
-          id
-      );
-    }).toList();
-    this.follower = follower;
-
-    if (followerDataCount! + 1 <= 1000){
-      final doc = FirebaseFirestore.instance
-          .collection('users').doc(id)
-          .collection('checker').doc('follower-stock$followerNumber-$id');
-
-      await doc.update({
-        'id': FieldValue.arrayUnion([uid]),
-      }
-      );
-    }else if(followerDataCount! + 1 > 1000){
-      final doc = FirebaseFirestore.instance
-          .collection('users').doc(id)
-          .collection('checker').doc('follower-stock$followerNumber-$id');
-
-      await doc.update({
-        'full': true,
-      }
-      );
-      final doc2 = FirebaseFirestore.instance
-          .collection('users').doc(id)
-          .collection('checker').doc('follower-stock${followerNumber! + 1}-$id');
-
-      await doc2.set({
-        'id':[uid],
-        'full':false,
-        'number':followerNumber! + 1,
-      });
-    }
-
-    final doc3 = FirebaseFirestore.instance.
-    collection('users').doc(uid);
-    await doc3.update({
-      'checkNumber': FieldValue.increment(1),
-    },);
-
-
-    final doc4 = FirebaseFirestore.instance
-        .collection('users').doc(id);
-    await doc4.update({
-      'checkerNumber': FieldValue.increment(1),
-    },);
-
-    notifyListeners();
-  }
-
   Future<void> addAllowRequestUser(id) async {
+    if (_isButtonLoading) return;
+    _isButtonLoading = true;
+    notifyListeners();
     final uid = FirebaseAuth.instance.currentUser!.uid;
     final snapshot =
     await FirebaseFirestore.instance.collection('users').doc(uid).get();
@@ -470,79 +511,107 @@ class SearchHomeModel extends ChangeNotifier{
         'bool': false,
       }
     });
+    _isButtonLoading = false;
+    requestUserBool = false; // 楽観的更新
+    notifyListeners();
   }
 
-  Future<void> deletecheckuser({id}) async{
-    final uid = FirebaseAuth.instance.currentUser!.uid;
+  // Future<void> deletecheckuser({id}) async{
+  //   final uid = FirebaseAuth.instance.currentUser!.uid;
+  //
+  //   FirebaseFirestore.instance
+  //       .collection('users').doc(id)
+  //       .collection('checker').doc(uid).delete();
+  //
+  //   final doc2 = FirebaseFirestore.instance.
+  //   collection('users').doc(uid);
+  //   await doc2.update({
+  //     'checkNumber': FieldValue.increment(-1),
+  //   },);
+  //
+  //   final doc3 = FirebaseFirestore.instance
+  //       .collection('users').doc(id);
+  //   await doc3.update({
+  //     'checkerNumber': FieldValue.increment(-1),
+  //   },);
+  //
+  //   final followSnapshot =
+  //   await FirebaseFirestore.instance.collection('users').doc(uid).
+  //   collection('check').where('id', arrayContains: id).get();
+  //   List<prewwww>? Prewwww = followSnapshot.docs.map((DocumentSnapshot document) {
+  //     Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
+  //     final List id = data['id'];
+  //     final number = data['number'];
+  //     followDataCount = id.length;
+  //     followNumber = number;
+  //     list.add({
+  //       id
+  //     });
+  //     return prewwww(
+  //         id
+  //     );
+  //   }).toList();
+  //   this.Prewwww = Prewwww;
+  //
+  //   final doc = FirebaseFirestore.instance
+  //       .collection('users').doc(uid)
+  //       .collection('check').doc('follow-stock$followNumber-$uid');
+  //
+  //   await doc.update({
+  //     'id':FieldValue.arrayRemove([id]),},
+  //   );
+  //
+  //   final followerSnapshot =
+  //   await FirebaseFirestore.instance.collection('users').doc(id).
+  //   collection('checker').where('id', arrayContains: uid).get();
+  //   List<Follower>? follower = followerSnapshot.docs.map((DocumentSnapshot document) {
+  //     Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
+  //     final List id = data['id'];
+  //     final number = data['number'];
+  //     followerDataCount = id.length;
+  //     followerNumber = number;
+  //     list.add({
+  //       id
+  //     });
+  //     return Follower(
+  //         id
+  //     );
+  //   }).toList();
+  //   this.follower = follower;
+  //
+  //   final doc4 = FirebaseFirestore.instance
+  //       .collection('users').doc(id)
+  //       .collection('checker').doc('follower-stock$followerNumber-$id');
+  //
+  //   await doc4.update({
+  //     'id':FieldValue.arrayRemove([uid]),},
+  //   );
+  //
+  // }
+  Future<void> deletecheckuser({required String id}) async {
+    if (_isButtonLoading) return;
+    _isButtonLoading = true;
+    notifyListeners(); // インジケーター表示の「きっかけ」
 
-    FirebaseFirestore.instance
-        .collection('users').doc(id)
-        .collection('checker').doc(uid).delete();
+    try {
+      final callable = functions.httpsCallable('deletecheckuser');
+      await callable.call({'followedId': id});
+      print("'deletecheckuser' in SearchHomeModel called successfully.");
 
-    final doc2 = FirebaseFirestore.instance.
-    collection('users').doc(uid);
-    await doc2.update({
-      'checkNumber': FieldValue.increment(-1),
-    },);
+      // 成功したら、UIの状態を楽観的に更新
+      checkbool = false;
+      idList.remove(id);
+      if(private == true) {
+        requestUserBool = null;
+      }
 
-    final doc3 = FirebaseFirestore.instance
-        .collection('users').doc(id);
-    await doc3.update({
-      'checkerNumber': FieldValue.increment(-1),
-    },);
-
-    final followSnapshot =
-    await FirebaseFirestore.instance.collection('users').doc(uid).
-    collection('check').where('id', arrayContains: id).get();
-    List<prewwww>? Prewwww = followSnapshot.docs.map((DocumentSnapshot document) {
-      Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
-      final List id = data['id'];
-      final number = data['number'];
-      followDataCount = id.length;
-      followNumber = number;
-      list.add({
-        id
-      });
-      return prewwww(
-          id
-      );
-    }).toList();
-    this.Prewwww = Prewwww;
-
-    final doc = FirebaseFirestore.instance
-        .collection('users').doc(uid)
-        .collection('check').doc('follow-stock$followNumber-$uid');
-
-    await doc.update({
-      'id':FieldValue.arrayRemove([id]),},
-    );
-
-    final followerSnapshot =
-    await FirebaseFirestore.instance.collection('users').doc(id).
-    collection('checker').where('id', arrayContains: uid).get();
-    List<Follower>? follower = followerSnapshot.docs.map((DocumentSnapshot document) {
-      Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
-      final List id = data['id'];
-      final number = data['number'];
-      followerDataCount = id.length;
-      followerNumber = number;
-      list.add({
-        id
-      });
-      return Follower(
-          id
-      );
-    }).toList();
-    this.follower = follower;
-
-    final doc4 = FirebaseFirestore.instance
-        .collection('users').doc(id)
-        .collection('checker').doc('follower-stock$followerNumber-$id');
-
-    await doc4.update({
-      'id':FieldValue.arrayRemove([uid]),},
-    );
-
+    } catch (e) {
+      print("Error calling deletecheckuser in SearchHomeModel: $e");
+    } finally {
+      _isButtonLoading = false;
+      await fetchUser(id);
+      notifyListeners();
+    }
   }
   Future deleteBool(id) async{
     final myId = FirebaseAuth.instance.currentUser!.uid;

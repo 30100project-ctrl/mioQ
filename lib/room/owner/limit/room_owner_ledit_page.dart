@@ -53,14 +53,32 @@ class _RoomOwnerLeditPageState extends State<RoomOwnerLeditPage> {
   bool roomFriendin = false;
   bool roomLockin = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // 画面が開いた時に一度だけ、渡された値（widget.openlimit）からスイッチの状態を決める
+    if (widget.openlimit == '' || widget.openlimit == null) {
+      roomin = false;
+      roomFriendin = false;
+      roomLockin = false;
+    } else if (widget.openlimit == 'allow') {
+      roomin = true;
+      roomFriendin = true;
+      roomLockin = false;
+    } else {
+      // 合言葉などの場合
+      roomin = true;
+      roomFriendin = false;
+      roomLockin = true;
+    }
+  }
+
   final formKey = GlobalKey<FormState>();
   @override
   Widget build(BuildContext context) {
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
 
-    openlimit == '' ? roomin = false : openlimit == 'allow' ?
-    roomFriendin = true : roomLockin = true;
     return ChangeNotifierProvider<RoomOwnerLeditModel>(
       create: (_) => RoomOwnerLeditModel(roomname,roomsub,roompassword),
       child: Scaffold(
@@ -370,7 +388,7 @@ class _RoomOwnerLeditPageState extends State<RoomOwnerLeditPage> {
                                     style: TextStyle(
                                       fontFamily: 'Murecho',//カスタムフォント
                                       fontWeight: FontWeight.w400,
-                                      fontSize: 18,
+                                      fontSize: 15,
                                     ),
                                   ),
                                   Expanded(

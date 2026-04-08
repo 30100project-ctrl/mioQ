@@ -5,9 +5,7 @@ import 'package:qganizer/domain/allowlist.dart';
 import 'package:qganizer/domain/queinfo.dart';
 import 'package:qganizer/domain/rankinfo.dart';
 
-
-class RoomPlayersModel extends ChangeNotifier{
-
+class RoomPlayersModel extends ChangeNotifier {
   RoomPlayersModel({
     required this.homeid,
     required this.roomid,
@@ -15,21 +13,34 @@ class RoomPlayersModel extends ChangeNotifier{
   final String? homeid;
   final String? roomid;
 
-  List? makeroom;
+  // --- 修正ポイント：破棄フラグ ---
+  bool _isDisposed = false;
 
+  @override
+  void dispose() {
+    _isDisposed = true; // 破棄されたことを記録
+    super.dispose();
+  }
+
+  // --- 修正ポイント：安全な通知メソッドのオーバーライド ---
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
+
+  List? makeroom;
   String? roomname;
   String? roomsub;
   String? roompassword;
   String? fullCheckId;
-
   Timestamp? now;
-
   String? openmode;
   String? openlimit;
   String? playerPoint;
   String? playerRank;
   String? newOrNow;
-
   String? plan;
   int? queCount;
   int? queLimit;
@@ -58,60 +69,78 @@ class RoomPlayersModel extends ChangeNotifier{
 
   bool isLoading = true;
 
-  void startLoading(){
+  void startLoading() {
     isLoading = true;
   }
 
-  void endingLoading(){
+  void endingLoading() {
     isLoading = false;
   }
 
-  Future<void> initializeData() async { // 初期化処理をまとめる
+  Future<void> initializeData() async {
     isLoading = true;
-    notifyListeners(); // 初期ローディング開始を通知
+    notifyListeners();
     try {
-      await getNowTime(); // まずサーバー時刻を取得
-      await fetchUser();    // 次にユーザー情報を取得
-      await fetchQueList(); // 最後にキューリストを取得 (この中で各アイテムのNewOrNowも解決できると理想)
+      print('1. getNowTime start');
+      await getNowTime();
+      if (_isDisposed) return;
+      // 各awaitの後に破棄チェックを入れる
+      print('2. fetchUser start');
+      await fetchUser();
+      if (_isDisposed) return;
+
+      print('3. fetchQueList start');
+      await fetchQueList();
     } catch (e) {
-      // エラーハンドリング
       print('Error initializing data: $e');
     } finally {
       isLoading = false;
-      notifyListeners(); // 全ての初期化完了を通知
+      notifyListeners();
     }
   }
 
-  void NowCheck(openlimit,queid) async{
+  void NowCheck(openlimit, queid) async {
     startLoading();
-    if(openlimit != ''){
-      allowQueRequestFetch(homeid,roomid,queid);
+    if (openlimit != '') {
+      await allowQueRequestFetch(homeid, roomid, queid);
+      if (_isDisposed) return;
     }
     final uid = FirebaseAuth.instance.currentUser!.uid;
-    final snapshots =
-    await FirebaseFirestore.instance
-        .collection('users').doc(homeid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid)
-        .collection('answeredUsers').doc(uid).snapshots();
-    snapshots.listen((snapshot){
+    final snapshots = FirebaseFirestore.instance
+        .collection('users')
+        .doc(homeid)
+        .collection('hostRoom')
+        .doc(roomid)
+        .collection('que')
+        .doc(queid)
+        .collection('answeredUsers')
+        .doc(uid)
+        .snapshots();
+
+    snapshots.listen((snapshot) {
+      if (_isDisposed) return; // 破棄されていたら何もしない
       final data = snapshot.data();
-      if(data == null){
+      if (data == null) {
         myNowBool = false;
-      }else{
+      } else {
         myNowBool = true;
       }
+      notifyListeners();
     });
-    notifyListeners();
   }
 
-  Future fetchUser() async{
+  Future fetchUser() async {
     startLoading();
 
-    final snapshots =
-    await FirebaseFirestore.instance.collection('users').doc(homeid)
-        .collection('hostRoom').doc(roomid).snapshots();
-    snapshots.listen((snapshot){
+    final snapshots = FirebaseFirestore.instance
+        .collection('users')
+        .doc(homeid)
+        .collection('hostRoom')
+        .doc(roomid)
+        .snapshots();
+
+    snapshots.listen((snapshot) {
+      if (_isDisposed) return;
       final data = snapshot.data();
       delete = data?['delete'];
       roomname = data?['makeroom']['roomname'];
@@ -127,75 +156,76 @@ class RoomPlayersModel extends ChangeNotifier{
       peopleCount = data?['makeroom']['peopleCount'];
       peopleLimit = data?['makeroom']['peopleLimit'];
       cap = data?['cap'];
+      notifyListeners();
     });
 
-    final rankSnapshots =
-    await FirebaseFirestore.instance.collection('users').doc(homeid)
-        .collection('hostRoom').doc(roomid).collection('rank')
-        .orderBy('now',descending: true).limit(1).get();
-      List<RankInfo>? rankinfo = rankSnapshots.docs.map((DocumentSnapshot document) {
+    final rankSnapshots = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(homeid)
+        .collection('hostRoom')
+        .doc(roomid)
+        .collection('rank')
+        .orderBy('now', descending: true)
+        .limit(1)
+        .get();
 
-        Map<String, dynamic> data = document.data() as Map<String, dynamic>;
-        final Map<String, dynamic> makerank =  data['makerank'];
-        final Timestamp date = data['now'];
-        rankInfoList.add({
-          'id': makerank['id'],
-          'openmode': makerank['openmode'],
-          'openlimit': makerank['openlimit'],
-          'plan':makerank['plan'],
-          'rankPassword': makerank['rankPaasword'],
-          'rankname':makerank['rankname'],
-          'now':makerank['now'],
+    if (_isDisposed) return;
 
-        });
-        return RankInfo(
-          makerank['id'],
-          makerank['openmode'],
-          makerank['openlimit'],
-          makerank['plan'],
-          makerank['rankPaasword'],
-          makerank['rankname'],
-          makerank['now'],
-        );
-      }).toList();
-      this.rankinfo = rankinfo;
+    List<RankInfo>? rankinfo = rankSnapshots.docs.map((DocumentSnapshot document) {
+      Map<String, dynamic> data = document.data() as Map<String, dynamic>;
+      final Map<String, dynamic> makerank = data['makerank'];
+      rankInfoList.add({
+        'id': makerank['id'],
+        'openmode': makerank['openmode'],
+        'openlimit': makerank['openlimit'],
+        'plan': makerank['plan'],
+        'rankPassword': makerank['rankPaasword'],
+        'rankname': makerank['rankname'],
+        'now': makerank['now'],
+      });
+      return RankInfo(
+        makerank['id'],
+        makerank['openmode'],
+        makerank['openlimit'],
+        makerank['plan'],
+        makerank['rankPaasword'],
+        makerank['rankname'],
+        makerank['now'],
+      );
+    }).toList();
+    this.rankinfo = rankinfo;
     endingLoading();
-      notifyListeners();
+    notifyListeners();
   }
 
-  Future getNowTime() async{
+  Future getNowTime() async {
     final uid = FirebaseAuth.instance.currentUser!.uid;
     final doc = FirebaseFirestore.instance.collection('users').doc(homeid);
     await doc.set({
-      'now':FieldValue.serverTimestamp(),
-    },
-      SetOptions(merge: true),);
+      'now': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    if (_isDisposed) return;
 
     final DocumentSnapshot<Map<String, dynamic>> snapshotNowTimes =
     await FirebaseFirestore.instance.collection('users').doc(homeid).get();
+
+    if (_isDisposed) return;
     final data = snapshotNowTimes.data();
     this.now = data?['now'];
-
+    notifyListeners();
   }
 
   Future<String> determineNewOrNowStatus(String queId, String? openLimit) async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) {
-      return 'new'; // ユーザーがいない場合はデフォルトで 'new' (またはエラー処理)
-    }
-
-    // openLimit に対する処理 (allowQueRequestFetch) はオプション。
-    // new/now の判定に直接必要なければ、ここでは一旦除外してシンプルに。
-    // if (openLimit != null && openLimit.isNotEmpty) {
-    //   await allowQueRequestFetch(homeid, roomid, queId); // この関数の役割と戻り値も要確認
-    // }
+    if (uid == null) return 'new';
 
     try {
       final docSnapshot = await FirebaseFirestore.instance
           .collection('users')
-          .doc(homeid) // homeid はモデルのプロパティとしてアクセス
+          .doc(homeid)
           .collection('hostRoom')
-          .doc(roomid) // roomid はモデルのプロパティとしてアクセス
+          .doc(roomid)
           .collection('que')
           .doc(queId)
           .collection('answeredUsers')
@@ -203,53 +233,65 @@ class RoomPlayersModel extends ChangeNotifier{
           .get();
 
       if (docSnapshot.exists) {
-        return 'now'; // answeredUsers にドキュメントが存在すれば 'now'
+        return 'now';
       } else {
-        return 'new'; // 存在しなければ 'new'
+        return 'new';
       }
     } catch (e) {
       print('Error in determineNewOrNowStatus for queId $queId: $e');
-      return 'new'; // エラー時はデフォルトで 'new' (または適切なエラーハンドリング)
+      return 'new';
     }
   }
 
-  Future<void> fetchQueList() async {
-    // isLoading = true; // initializeData で管理
-    // notifyListeners(); // initializeData で管理
-
-    if (reFetchListBool == true) {
-      reFetchListBool = false;
-      // startLimitCount は既に設定されているはず
-    } else {
-      list.clear(); // 新規取得時はリストをクリア
-      quesinfo?.clear(); // quesinfo もクリア
-      startLimitCount = 4; // 初回読み込みのアイテム数
-      lastDoc = null; // lastDoc もリセット
-    }
-
-    final QuerySnapshot<Map<String, dynamic>> snapshot2 =
-    await FirebaseFirestore.instance
+  // ★ 修正：分散カウンターから合計人数を算出する内部メソッド
+  Future<int> _getShardCount(String queId) async {
+    int total = 0;
+    final shardSnapshots = await FirebaseFirestore.instance
         .collection('users').doc(homeid)
         .collection('hostRoom').doc(roomid)
+        .collection('que').doc(queId)
+        .collection('shards').get();
+    for (var doc in shardSnapshots.docs) {
+      total += (doc.data()['peopleCount'] as num? ?? 0).toInt();
+    }
+    return total;
+  }
+
+  Future<void> fetchQueList() async {
+    if (reFetchListBool == true) {
+      reFetchListBool = false;
+    } else {
+      list.clear();
+      quesinfo?.clear();
+      startLimitCount = 4;
+      lastDoc = null;
+    }
+
+    final QuerySnapshot<Map<String, dynamic>> snapshot2 = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(homeid)
+        .collection('hostRoom')
+        .doc(roomid)
         .collection('que')
         .orderBy('date', descending: true)
         .where('delete', isEqualTo: false)
         .limit(startLimitCount!)
         .get();
 
-    // map のコールバックを async にして Future<QuesInfo> を返すようにする
-    // その後、Future.wait で全ての Future が完了するのを待つ
+    if (_isDisposed) return;
+
     final List<Future<Map<String, dynamic>>> futureListItems = snapshot2.docs.map((DocumentSnapshot document) async {
       Map<String, dynamic> data = document.data() as Map<String, dynamic>;
       final Map<String, dynamic> makeque = data['makeque'];
       final Timestamp date = data['date'];
       final String id = data['id'];
-      final String? openLimit = makeque['openlimit']; // openlimit を取得
+      final String? openLimit = makeque['openlimit'];
 
-      // 各アイテムの new/now ステータスを決定
+      // ★ 修正：分散カウンターから最新の参加人数を取得
+      final int latestPeopleCount = await _getShardCount(id);
       final String newOrNowStatus = await determineNewOrNowStatus(id, openLimit);
 
-      return { // Map形式で返す
+      return {
         'icon': makeque['icon'],
         'date': date,
         'startTime': makeque['starttime'],
@@ -262,22 +304,23 @@ class RoomPlayersModel extends ChangeNotifier{
         'openlimit': openLimit,
         'plan': '',
         'queCount': makeque['queCount'],
-        'peopleCount': makeque['peopleCount'],
+        'peopleCount': latestPeopleCount, // ★ 修正
+        'peopleLimit': makeque['peopleLimit'], // ★ 修正：個別QueのLimitを表示
         'cap': makeque['cap'],
         'fin': data['fin'],
         'finhand': makeque['finhand'],
         'timeset': data['timeset'],
         'cancel': data['cancel'],
         'delete': data['delete'],
-        'newOrNow': newOrNowStatus, // ★ newOrNow の結果を追加
+        'newOrNow': newOrNowStatus,
       };
     }).toList();
 
-    // 全ての new/now ステータス取得処理が終わるのを待つ
     final List<Map<String, dynamic>> resolvedListItems = await Future.wait(futureListItems);
-    list.addAll(resolvedListItems); // 結果をリストに追加
 
-    // QuesInfo にも同様に newOrNow を含める場合
+    if (_isDisposed) return;
+
+    list.addAll(resolvedListItems);
     this.quesinfo = resolvedListItems.map((itemData) {
       return QuesInfo(
         itemData['icon'],
@@ -297,44 +340,45 @@ class RoomPlayersModel extends ChangeNotifier{
         itemData['timeset'],
         itemData['cancel'] != null ? true : false,
         itemData['delete'],
-        itemData['newOrNow'], // ★ QuesInfo のコンストラクタにも追加 (QuesInfoクラスの定義も変更が必要)
+        itemData['newOrNow'],
       );
     }).toList();
-
-    // notifyListeners(); // initializeData または呼び出し元でまとめて通知
 
     if (snapshot2.docs.isNotEmpty) {
       lastDoc = snapshot2.docs.last;
     }
 
-    // 全体のカウント取得 (これは変更なし)
     await FirebaseFirestore.instance
-        .collection('users').doc(homeid)
-        .collection('hostRoom').doc(roomid)
+        .collection('users')
+        .doc(homeid)
+        .collection('hostRoom')
+        .doc(roomid)
         .collection('que')
         .orderBy('date', descending: true)
         .where('delete', isEqualTo: false)
-        .count().get().then((value) {
-      dataCount = value.count;
-      // notifyListeners(); // initializeData または呼び出し元でまとめて通知
+        .count()
+        .get()
+        .then((value) {
+      if (!_isDisposed) dataCount = value.count;
     });
 
     if (list.isEmpty) {
       queListNullCheck = true;
     }
-    // endingLoading(); // initializeData で管理
-    // notifyListeners(); // initializeData で管理
+    notifyListeners();
   }
 
-  Future addAllowQueinfo(myid,roomid,queid) async {
-
+  Future addAllowQueinfo(myid, roomid, queid) async {
     final uid = FirebaseAuth.instance.currentUser!.uid;
-    final doc =
-    await FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid)
-        .collection('allowMember').doc(uid);
+    final doc = FirebaseFirestore.instance
+        .collection('users')
+        .doc(myid)
+        .collection('hostRoom')
+        .doc(roomid)
+        .collection('que')
+        .doc(queid)
+        .collection('allowMember')
+        .doc(uid);
     await doc.set({
       'allowinfo': {
         'id': uid,
@@ -343,77 +387,96 @@ class RoomPlayersModel extends ChangeNotifier{
     });
   }
 
-  Future<void> addAllowQueRequestUser(myid,roomid,queid) async {
+  Future<void> addAllowQueRequestUser(myid, roomid, queid) async {
     final uid = FirebaseAuth.instance.currentUser!.uid;
-    final QuerySnapshot<Map<String, dynamic>> snapshot2 =
-    await FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid)
+    final QuerySnapshot<Map<String, dynamic>> snapshot2 = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(myid)
+        .collection('hostRoom')
+        .doc(roomid)
+        .collection('que')
+        .doc(queid)
         .collection('allowMember')
-        .where('full',isEqualTo: false).get();
+        .where('full', isEqualTo: false)
+        .get();
+
+    if (_isDisposed) return;
 
     List<AllowList>? allowlist = snapshot2.docs.map((DocumentSnapshot document) {
-    fullCheckId = document.id;
+      fullCheckId = document.id;
       allowList.add({
         'id': fullCheckId,
       });
-      return AllowList(
-        fullCheckId
-      );
+      return AllowList(fullCheckId);
     }).toList();
     this.allowList = allowlist;
 
-
     final doc = FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid)
-        .collection('allowMember').doc(fullCheckId);
+        .collection('users')
+        .doc(myid)
+        .collection('hostRoom')
+        .doc(roomid)
+        .collection('que')
+        .doc(queid)
+        .collection('allowMember')
+        .doc(fullCheckId);
     await doc.set({
-      'id': [uid,false]
+      'id': [uid, false]
     });
   }
 
-  Future allowQueRequestFetch(myid,roomid,queid) async{
+  Future allowQueRequestFetch(myid, roomid, queid) async {
     final uid = FirebaseAuth.instance.currentUser!.uid;
-    final snapshots =
-    await FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid)
-        .collection('allowMember').doc(uid).snapshots();
-    snapshots.listen((snapshot){
+    final snapshots = FirebaseFirestore.instance
+        .collection('users')
+        .doc(myid)
+        .collection('hostRoom')
+        .doc(roomid)
+        .collection('que')
+        .doc(queid)
+        .collection('allowMember')
+        .doc(uid)
+        .snapshots();
+
+    snapshots.listen((snapshot) {
+      if (_isDisposed) return;
       final data = snapshot.data();
-      if(data == null){
+      if (data == null) {
         requestBool = null;
-      }else{
+      } else {
         requestBool = data['allowinfo']['bool'];
       }
+      notifyListeners();
     });
-    notifyListeners();
   }
 
-  Future fetchReQueList() async{
-    final QuerySnapshot<Map<String, dynamic>> snapshot2 =
-    await FirebaseFirestore.instance
-        .collection('users').doc(homeid)
-        .collection('hostRoom').doc(roomid)
+  Future fetchReQueList() async {
+    final QuerySnapshot<Map<String, dynamic>> snapshot2 = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(homeid)
+        .collection('hostRoom')
+        .doc(roomid)
         .collection('que')
         .orderBy('date', descending: true)
-        .where('delete',isEqualTo: false)
-        .startAfterDocument(lastDoc).limit(limitCount).get();
+        .where('delete', isEqualTo: false)
+        .startAfterDocument(lastDoc)
+        .limit(limitCount)
+        .get();
+
+    if (_isDisposed) return;
+
     final List<Future<Map<String, dynamic>>> futureListItems = snapshot2.docs.map((DocumentSnapshot document) async {
       Map<String, dynamic> data = document.data() as Map<String, dynamic>;
       final Map<String, dynamic> makeque = data['makeque'];
       final Timestamp date = data['date'];
       final String id = data['id'];
-      final String? openLimit = makeque['openlimit']; // openlimit を取得
+      final String? openLimit = makeque['openlimit'];
 
-      // 各アイテムの new/now ステータスを決定
+      // ★ 修正：分散カウンターから最新の参加人数を取得
+      final int latestPeopleCount = await _getShardCount(id);
       final String newOrNowStatus = await determineNewOrNowStatus(id, openLimit);
 
-      return { // Map形式で返す
+      return {
         'icon': makeque['icon'],
         'date': date,
         'startTime': makeque['starttime'],
@@ -426,22 +489,24 @@ class RoomPlayersModel extends ChangeNotifier{
         'openlimit': openLimit,
         'plan': '',
         'queCount': makeque['queCount'],
-        'peopleCount': makeque['peopleCount'],
+        'peopleCount': latestPeopleCount, // ★ 修正
+        'peopleLimit': makeque['peopleLimit'], // ★ 修正
         'cap': makeque['cap'],
         'fin': data['fin'],
         'finhand': makeque['finhand'],
         'timeset': data['timeset'],
         'cancel': data['cancel'],
         'delete': data['delete'],
-        'newOrNow': newOrNowStatus, // ★ newOrNow の結果を追加
+        'newOrNow': newOrNowStatus,
       };
     }).toList();
 
-    // 全ての new/now ステータス取得処理が終わるのを待つ
     final List<Map<String, dynamic>> resolvedListItems = await Future.wait(futureListItems);
-    list.addAll(resolvedListItems); // 結果をリストに追加
 
-    // QuesInfo にも同様に newOrNow を含める場合
+    if (_isDisposed) return;
+
+    list.addAll(resolvedListItems);
+
     this.quesinfo = resolvedListItems.map((itemData) {
       return QuesInfo(
         itemData['icon'],
@@ -461,35 +526,42 @@ class RoomPlayersModel extends ChangeNotifier{
         itemData['timeset'],
         itemData['cancel'] != null ? true : false,
         itemData['delete'],
-        itemData['newOrNow'], // ★ QuesInfo のコンストラクタにも追加 (QuesInfoクラスの定義も変更が必要)
+        itemData['newOrNow'],
       );
     }).toList();
-    notifyListeners();
-    if(snapshot2.docs.isNotEmpty){
+    if (snapshot2.docs.isNotEmpty) {
       lastDoc = snapshot2.docs.last;
     }
     notifyListeners();
   }
-  void NewOrNowCheck(openlimit,queid) async{
+
+  void NewOrNowCheck(openlimit, queid) async {
     startLoading();
-    if(openlimit != ''){
-      allowQueRequestFetch(homeid,roomid,queid);
+    if (openlimit != '') {
+      await allowQueRequestFetch(homeid, roomid, queid);
+      if (_isDisposed) return;
     }
     final uid = FirebaseAuth.instance.currentUser!.uid;
-    final snapshots =
-    await FirebaseFirestore.instance
-        .collection('users').doc(homeid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid)
-        .collection('answeredUsers').doc(uid).snapshots();
+    final snapshots = FirebaseFirestore.instance
+        .collection('users')
+        .doc(homeid)
+        .collection('hostRoom')
+        .doc(roomid)
+        .collection('que')
+        .doc(queid)
+        .collection('answeredUsers')
+        .doc(uid)
+        .snapshots();
+
     snapshots.listen((snapshot) {
+      if (_isDisposed) return;
       final data = snapshot.data();
-      if(data == null){
+      if (data == null) {
         newOrNow = 'new';
-      }else{
+      } else {
         newOrNow = 'now';
       }
+      notifyListeners();
     });
-    notifyListeners();
   }
 }

@@ -14,7 +14,6 @@ class QueAllowModel extends ChangeNotifier{
   bool isLoading = false;
   bool reFetchListBool = false;
   String? id;
-  String? email;
   String? name;
   String? username;
   String? idPath;

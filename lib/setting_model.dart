@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 class SettingModel extends ChangeNotifier{
   bool isLoading = false;
-  String? email;
   String? name;
   String? username;
   String? discription;
@@ -21,7 +20,6 @@ class SettingModel extends ChangeNotifier{
   }
   void fetchUser() async{
     final user = FirebaseAuth.instance.currentUser;
-    this.email = user?.email;
 
     final uid = FirebaseAuth.instance.currentUser!.uid;
     final snapshot =

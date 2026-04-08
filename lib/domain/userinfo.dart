@@ -5,7 +5,6 @@ class UserInfos {
   UserInfos(
       this.id,
       this.date,
-      this.email,
       this.name,
       this.username,
       this.checkNumber,
@@ -19,7 +18,6 @@ class UserInfos {
 
   String? id;
   String? date;
-  String? email;
   String? name;
   String? username;
   int? checkNumber;

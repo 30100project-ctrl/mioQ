@@ -1,9 +1,11 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:qganizer/domain/quecontentinfo.dart';
 import 'package:qganizer/domain/wordguessinfo.dart';
+import 'package:qganizer/stock/stock_event_page.dart';
 
 import '../../domain/roominfo.dart';
 
@@ -33,7 +35,6 @@ class AnswerRecheckModel extends ChangeNotifier{
 
   bool? delete;
   bool? finhand;
-  bool? owner;
   bool? finalGudgeBool;
 
   List<RoomInfo>? roominfo;
@@ -73,15 +74,56 @@ class AnswerRecheckModel extends ChangeNotifier{
     }
   }
 
-  Future ownerCheck() async{
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-    if(myid == uid){
-      owner = true;
-    }else{
-      owner = false;
+  Future<void> makeanswer(BuildContext context, Timestamp timeLimit) async {
+    startLoading();
+    try {
+      final HttpsCallable callable = functions.httpsCallable('updateAnswer');
+
+      final List<Map<String, dynamic>> cleanList = (guessList as List).map((que) {
+        return {
+          'id': que['id'],
+          'type': que['type'],
+          'title': que['title'],
+          'vote': que['vote'],
+          'newVote': que['newVote'],
+          'guess': que['guess'],
+          'newGuess': que['newGuess'],
+        };
+      }).toList();
+
+      await callable.call(<String, dynamic>{
+        'myid': myid,
+        'roomid': roomid,
+        'queid': queid,
+        'guessList': cleanList,
+        // timeLimitStr はもはや判定には使われないが、互換性のために残す
+        'timeLimitStr': timeLimit.toDate().toIso8601String(),
+      });
+
+      finalGudgeBool = true; // 成功フラグ
+
+    } on FirebaseFunctionsException catch (e) {
+      if (e.code == 'deadline-exceeded') {
+        finalGudgeBool = false;
+        // サーバーが「期限切れ」と言ってきたら、即座にダイアログを表示
+        if (context.mounted) {
+          showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => TimeOverDialog(),
+          );
+        }
+      }
+      rethrow;
+    } catch (e) {
+      rethrow;
+    } finally {
+      endingLoading();
+      notifyListeners();
     }
   }
-  Future makeanswer() async {
+
+  Future makeanswered() async {
     final uid = FirebaseAuth.instance.currentUser!.uid;
     guessList.forEach((que)async{
       final Map<String, dynamic> quedata =  que;
@@ -223,34 +265,35 @@ class AnswerRecheckModel extends ChangeNotifier{
     });
   }
 
-  Future finalTimeGudge1(timeLimit) async{
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-    final doc = FirebaseFirestore.instance.collection('time').doc(uid);
-    await doc.set({
-      'now':FieldValue.serverTimestamp(),
-      'timeLimit':timeLimit,
-    });
-    await finalTimeGudge2();
-    notifyListeners();
-  }
+  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "us-central1");
+  Future<void> finalTimeGudge1(Timestamp timeLimit) async {
+    startLoading(); // ローディングを開始
 
-  Future finalTimeGudge2() async{
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-    final DocumentSnapshot<Map<String, dynamic>> snapshots =
-    await FirebaseFirestore.instance.collection('time').doc(uid).get();
-    final data = snapshots.data();
-    this.now = data?['now'];
-    this.timeLimit = data?['timeLimit'];
-    var n = now!.toDate();
-    var t = timeLimit!.toDate();
+    try {
+      // 1. 作成したCloud Function 'checkTimeLimit' を呼び出す
+      final HttpsCallable callable = functions.httpsCallable('checkTimeLimit');
 
-    if(n.isBefore(t) == false){
+      // 2. 引数として、比較したい期限(timeLimit)を渡す
+      final HttpsCallableResult result = await callable.call(<String, dynamic>{
+        'timeLimit': timeLimit.toDate().toIso8601String(), // Functionが受け取れる形式に変換
+      });
+
+      // 3. Functionからの結果を受け取り、判定フラグを更新する
+      final bool isInTime = result.data['isInTime'];
+      finalGudgeBool = isInTime;
+
+      print("時刻判定完了: 期限内か？ -> $finalGudgeBool");
+
+    } on FirebaseFunctionsException catch (e) {
+      print("時刻判定Functionの呼び出しに失敗しました: ${e.code} - ${e.message}");
+      // エラーの場合は安全側に倒し、期限切れ（false）として扱う
       finalGudgeBool = false;
-    }else{
-      finalGudgeBool = true;
+    } catch (e) {
+      print("時刻判定中に予期せぬエラーが発生しました: $e");
+      finalGudgeBool = false;
+    } finally {
+      endingLoading(); // ローディングを終了
+      notifyListeners(); // UIに変更を通知
     }
-    final doc = FirebaseFirestore.instance.collection('time').doc(uid);
-    doc.delete();
-    notifyListeners();
   }
 }

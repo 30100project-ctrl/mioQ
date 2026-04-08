@@ -191,8 +191,8 @@ class OwnerCheckModel extends ChangeNotifier{
     }
 
     // キューのタイトルとルーム名がセットされているか確認 (通知メッセージに使われるため)
-    final String notificationTitle = 'キュー：${this.title ?? "未設定"}';
-    final String notificationBody = 'の回答受付が締め切れられました。'; // 必要に応じて変更
+    final String notificationTitle = 'mioQからの通知';
+    final String notificationBody = 'キューの回答受付が締め切れられました!'; // 必要に応じて変更
 
     if (this.title == null || this.title!.isEmpty) {
       debugPrint("Warning: Que title is not set. Notification message might be incomplete.");

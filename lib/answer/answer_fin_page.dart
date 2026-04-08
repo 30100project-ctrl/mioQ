@@ -17,7 +17,6 @@ class AnswerFinPage extends StatefulWidget {
     required this.sub,
     required this.timeLimit,
 
-    required this.owner,
     required this.timeset,
     required this.startTime,
 
@@ -31,7 +30,6 @@ class AnswerFinPage extends StatefulWidget {
   final String sub;
   final Timestamp? timeLimit;
 
-  final bool owner;
   final Timestamp? timeset;
   final Timestamp? startTime;
 
@@ -161,58 +159,6 @@ class _AnswerFinPageState extends State<AnswerFinPage> {
                                 ],
                               ),
                         ),
-                      ),
-                    ),
-                    Visibility(
-                      visible: widget.owner == true && widget.timeset != null &&
-                          DateTime(
-                            a!.year, a.month, a.day, a.hour, a.minute,
-                          ).isAfter(DateTime.now()),
-                      child: Column(
-                        children: [
-                          Text(
-                            textAlign: TextAlign.center,
-                            'プレイヤーには\n${a?.year}/${a?.month}/${a?.day} ${a?.hour}:${a?.minute}\n'
-                                'に答えを発表する予定です。',
-                            style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
-                              fontWeight: FontWeight.w400,
-                              fontSize: 20,
-                            ),
-                          ),
-                          SizedBox(
-                            height: _height * 0.02,
-                          ),
-                          ElevatedButton(
-                              child:Align(
-                                  alignment: Alignment(0, -0.2),
-                                  child: Murecho('答えの発表を中止する', 20)
-                              ),
-                              onPressed: (){
-                                showDialog<void>(
-                                    context: context,
-                                    builder: (_) {
-                                      return
-                                        QueTimesetCancelDialog(
-                                          myid: widget.myid,
-                                          roomid: widget.roomid,
-                                          queid: widget.queid,
-                                          title: widget.title,);
-                                    });
-                              },
-                              style: BlueReverseButtonStyle(_width * 0.9 , _height * 0.07)
-                          ),
-                          SizedBox(
-                            height: _height * 0.02,
-                          ),
-                          Divider(
-                            color:  Color.fromRGBO(36, 7, 255, 1),
-                            thickness: 2,
-                            height: _height * 0.02,
-                            indent: 20,
-                            endIndent: 20,
-                          ),
-                        ],
                       ),
                     ),
                     Consumer<AnswerFinModel>(builder: (context, model, child){

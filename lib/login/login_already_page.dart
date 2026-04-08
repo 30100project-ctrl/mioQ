@@ -7,14 +7,63 @@ import 'package:qganizer/start/start_home_page.dart';
 import 'package:qganizer/stock/stock_button_page.dart';
 
 class LoginAlreadyPage extends StatefulWidget {
-
   @override
   State<LoginAlreadyPage> createState() => _LoginAlreadyPageState();
 }
 
 class _LoginAlreadyPageState extends State<LoginAlreadyPage> {
-  String announce = '' ;
+  String announce = '';
   bool isDisplay = true;
+
+  // ★ ダイアログのコンテキストを直接保持する変数
+  BuildContext? _currentDialogContext;
+
+  // 読み込み中ダイアログを表示
+  void _showLoadingDialog() {
+    // 既に表示されている場合は重ねない
+    if (_currentDialogContext != null) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      useRootNavigator: true,
+      builder: (BuildContext dialogContext) {
+        // 表示したダイアログのコンテキストを保存
+        _currentDialogContext = dialogContext;
+        return const Center(
+          child: CircularProgressIndicator(
+            color: Color.fromRGBO(190, 2, 255, 1),
+          ),
+        );
+      },
+    ).then((_) {
+      // ダイアログが何らかの理由（システム等）で閉じられたら変数をクリア
+      _currentDialogContext = null;
+    });
+  }
+
+  // 読み込み中ダイアログを閉じる
+  void _hideLoadingDialog() {
+    // 保存したコンテキストが存在し、かつ画面がまだ有効な場合のみ閉じる
+    if (_currentDialogContext != null) {
+      try {
+        // 親の context ではなく、保存した dialogContext を使って pop する
+        Navigator.of(_currentDialogContext!).pop();
+      } catch (e) {
+        print("Dialog hide error: $e");
+      } finally {
+        _currentDialogContext = null;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    // 画面が破棄されるときは確実に閉じる（デバッグ時の不具合対策）
+    _hideLoadingDialog();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     double _height = MediaQuery.of(context).size.height;
@@ -24,312 +73,173 @@ class _LoginAlreadyPageState extends State<LoginAlreadyPage> {
       child: Scaffold(
         body: SingleChildScrollView(
           child: Center(
-            child:
-            Consumer<LoginAlreadyModel>(
-              builder: (context, model, child) {
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    //キューガナイザーのロゴ
-                    Container(
-                      width: _width * 0.6,
-                      height: _height * 0.4,
-                      child: Image.asset('images/qganizer_logo_simple.png',
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                    //gmailとID
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Row(
-                          children: [
-                            SizedBox(
-                              width: _width * 0.025,
-                            ),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                textAlign: TextAlign.right,
-                                'emailまたはID',
-                                style: TextStyle(
-                                  fontFamily: 'Murecho',//カスタムフォント
-                                  fontWeight: FontWeight.w400,
-                                  fontSize: 18,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(
-                          height: _height * 0.01,
-                        ),
-                        SizedBox(
-                          width: _width * 0.95,
-                          child: TextFormField(
-                            cursorColor: Color.fromRGBO(190, 2, 255, 1),
-                            controller: model.emailController,
-                            decoration: InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: _width * 0.025,
-                                vertical: _height * 0.025,
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderSide: BorderSide(
-                                  color: Color.fromRGBO(190, 2, 255, 1),
-                                ),
-                              ),
-                              border: OutlineInputBorder(),
-                            ),
-                            onChanged: (text){
-                              model.email = text;
-                              model.setEmail(text);
-                            },
-                            inputFormatters: [
-                              FilteringTextInputFormatter.deny(
-                                RegExp(r'\s'),
-                                //英数字、@、_、.、-のみ入力可にする
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(
-                      height: _height * 0.01,
-                    ),
-                    //パスワード
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Row(
-                          children: [
-                            SizedBox(
-                              width: _width * 0.025,
-                            ),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                textAlign: TextAlign.right,
-                                'パスワード',
-                                style: TextStyle(
-                                  fontFamily: 'Murecho',//カスタムフォント
-                                  fontWeight: FontWeight.w400,
-                                  fontSize: 18,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(
-                          height: _height * 0.01,
-                        ),
-                        SizedBox(
-                          width: _width * 0.95,
-                          child: TextFormField(
-                            obscureText: isDisplay == true ? true :false,
-                            cursorColor: Color.fromRGBO(190, 2, 255, 1),
-
-                            controller: model.passwordController,
-                            decoration: InputDecoration(
-                              suffixIcon: isDisplay != true
-                                  ? IconButton(
-                                icon: Icon(
-                                  Icons.visibility,
-                                  color:  Color.fromRGBO(190, 2, 255, 1),
-                                ),
-                                onPressed: () {
-                                  setState(() {
-                                  isDisplay = !isDisplay;
-                                  });
-                                },
-                              )
-                                  : IconButton(
-                                icon: Icon(
-                                  Icons.visibility_off,
-                                  color:
-                                Color.fromRGBO(190, 2, 255, 1)
-                                ),
-                                onPressed: () {
-                                  setState(() {
-                                  isDisplay = !isDisplay;
-                                  });
-                                },
-                              ),
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: _width * 0.025,
-                                vertical: _height * 0.025,
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderSide: BorderSide(
-                                  color: Color.fromRGBO(190, 2, 255, 1),
-                                ),
-                              ),
-                              border: OutlineInputBorder(),
-                            ),
-                            onChanged: (text){
-                              model.password = text;
-                              model.setPassword(text);
-                            },
-                            inputFormatters: [
-                              FilteringTextInputFormatter.deny(
-                                RegExp(r'\s'),
-                                //英数字、@、_、.、-のみ入力可にする
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(
-                      height: _height * 0.03,
-                    ),
-                    Visibility(
-                      visible: announce != '',
-                      child: Column(
+            child: Consumer<LoginAlreadyModel>(builder: (context, model, child) {
+              return Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Container(
+                    width: _width * 0.6,
+                    height: _height * 0.4,
+                    child: Image.asset('images/qganizer_logo_simple.png', fit: BoxFit.contain),
+                  ),
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Row(
                         children: [
-                          Text(
-                            textAlign: TextAlign.center,
-                            announce,
-                            style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
-                              fontWeight: FontWeight.w400,
-                              fontSize: 18,
-                              color: Colors.red
-                            ),
-                          ),
-                          SizedBox(
-                            height: _height * 0.03,
+                          SizedBox(width: _width * 0.025),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text('emailまたはID', style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 18)),
                           ),
                         ],
                       ),
+                      SizedBox(height: _height * 0.01),
+                      SizedBox(
+                        width: _width * 0.95,
+                        child: TextFormField(
+                          cursorColor: Color.fromRGBO(190, 2, 255, 1),
+                          controller: model.emailController,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(horizontal: _width * 0.025, vertical: _height * 0.025),
+                            focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Color.fromRGBO(190, 2, 255, 1))),
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (text) {
+                            model.setEmail(text);
+                          },
+                          inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: _height * 0.01),
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Row(
+                        children: [
+                          SizedBox(width: _width * 0.025),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text('パスワード', style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 18)),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: _height * 0.01),
+                      SizedBox(
+                        width: _width * 0.95,
+                        child: TextFormField(
+                          obscureText: isDisplay,
+                          cursorColor: Color.fromRGBO(190, 2, 255, 1),
+                          controller: model.passwordController,
+                          decoration: InputDecoration(
+                            suffixIcon: IconButton(
+                              icon: Icon(isDisplay ? Icons.visibility_off : Icons.visibility, color: Color.fromRGBO(190, 2, 255, 1)),
+                              onPressed: () => setState(() => isDisplay = !isDisplay),
+                            ),
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(horizontal: _width * 0.025, vertical: _height * 0.025),
+                            focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Color.fromRGBO(190, 2, 255, 1))),
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (text) {
+                            model.setPassword(text);
+                          },
+                          inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: _height * 0.03),
+                  Visibility(
+                    visible: announce.isNotEmpty,
+                    child: Column(
+                      children: [
+                        Text(announce, textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 18, color: Colors.red)),
+                        SizedBox(height: _height * 0.03),
+                      ],
                     ),
-                    //ログインボタン
-                    ElevatedButton(
-                      onPressed: () async {
-                        setState(() { announce = ''; });
-                        model.startLoading();
+                  ),
 
-                        try {
-                          // ログイン処理を呼び出す
-                          await model.login();
+                  ElevatedButton(
+                    onPressed: () async {
+                      if (!mounted) return;
+                      setState(() { announce = ''; });
 
-                          // loginが例外を投げずに完了したら、それは常に「成功」と見なす
-                          print("ログイン処理が完了。ホーム画面へ遷移します。");
-                          if (!mounted) return;
-                          Navigator.pushAndRemoveUntil(
-                              context,
-                              MaterialPageRoute(builder: (context) => StartHomePage()),
-                                  (_) => false);
+                      _showLoadingDialog();
+
+                      try {
+                        bool isSuccess = await model.login();
+
+                        if (!isSuccess) {
+                          throw Exception('auth-error');
+                        }
+
+                        // 成功時：まずダイアログを確実に消す
+                        _hideLoadingDialog();
+
+                        if (mounted) {
+                          // トークン取得を並列実行
                           model.getToken();
 
-                        } on FirebaseAuthException catch (e) {
-                          // ★★★ email-not-verified を特別扱いする ★★★
-                          if (e.code == 'email-not-verified') {
-                            // メール未検証でもログインは許可し、ホーム画面へ遷移させる
-                            print("メールは未検証ですが、ログインを許可します。ホーム画面へ遷移します。");
-                            if (!mounted) return;
-                            Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(builder: (context) => StartHomePage()),
-                                    (_) => false);
-                            model.getToken();
-                          } else {
-                            // それ以外の認証エラー（パスワード間違いなど）は、従来通りエラーメッセージを表示
-                            print("UIがFirebaseAuthエラーを捕捉: [${e.code}]");
-                            setState(() {
-                              if (e.code == 'user-not-found' || e.code == 'wrong-password' || e.code == 'invalid-credential') {
-                                announce = 'メールアドレス、またはパスワードが\n間違っています。';
-                              } else {
-                                announce = 'ログインに失敗しました。\n(${e.code})';
-                              }
-                            });
-                          }
-                        } catch (e) {
-                          // その他のエラー
-                          print("UIが予期せぬエラーを捕捉: $e");
-                          setState(() {
-                            announce = '予期せぬエラーが発生しました。';
-                          });
-                        } finally {
-                          if(mounted) {
-                            model.endingLoading();
-                          }
+                          // 画面遷移
+                          await Navigator.pushAndRemoveUntil(
+                            context,
+                            MaterialPageRoute(builder: (context) => StartHomePage()),
+                                (_) => false,
+                          );
                         }
-                      },
-                      child: Murecho('ログイン', 30),
-                      style: MainColorButtonStyle(
-                          _width * 0.95, _height * 0.07),
-                    ),
-                    SizedBox(
-                      height: _height * 0.01,
-                    ),
-                    //新規登録の方用ボタン
-                    Container(
-                      alignment: Alignment.center,
-                      child: TextButton(
-                        child:Align(
-                          alignment: Alignment(0, -0.2),
-                          child: Text(
-                            textAlign: TextAlign.center,
-                            '新規登録の方はこちら',
-                            style: TextStyle(
-                              color: Color.fromRGBO(190, 2, 255, 1),
-                              fontFamily: 'Murecho',//カスタムフォント
-                              fontWeight: FontWeight.w400,
-                              fontSize: 20,
-                            ),
-                          ),
-                        ),
-                        onPressed: () {
 
-                          Navigator.of(context).pushNamed("/LoginYetPage");
-                        },
-                        style: ElevatedButton.styleFrom(
-                          fixedSize: Size(
-                            _width * 0.9,
-                            _height * 0.07,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      alignment: Alignment.center,
-                      child: TextButton(
-                        child:Align(
-                          alignment: Alignment(0, -2),
-                          child: Text(
-                            textAlign: TextAlign.center,
-                            'パスワードを忘れた方はこちら',
-                            style: TextStyle(
-                              color: Color.fromRGBO(190, 2, 255, 1),
-                              fontFamily: 'Murecho',//カスタムフォント
-                              fontWeight: FontWeight.w400,
-                              fontSize: 20,
-                            ),
-                          ),
-                        ),
-                        onPressed: () {
+                      } on FirebaseAuthException catch (e) {
+                        _hideLoadingDialog();
+                        if (mounted) {
+                          setState(() {
+                            // セキュリティ：未承認も登録なしも同一メッセージにする
+                            if (e.code == 'user-not-found' ||
+                                e.code == 'wrong-password' ||
+                                e.code == 'invalid-credential' ||
+                                e.code == 'email-not-verified') {
+                              announce = 'メールアドレス、ID、またはパスワードが\n間違っています。';
+                            } else {
+                              announce = 'ログインに失敗しました。\n(${e.code})';
+                            }
+                          });
+                        }
+                      } catch (e) {
+                        _hideLoadingDialog();
+                        if (mounted) {
+                          setState(() {
+                            announce = 'メールアドレス、ID、またはパスワードが\n間違っています。';
+                          });
+                        }
+                      }
+                    },
+                    child: Murecho('ログイン', 30),
+                    style: MainColorButtonStyle(_width * 0.95, _height * 0.07),
+                  ),
 
-                          Navigator.of(context).pushNamed("/LoginSendResetmailPage");
-                        },
-                        style: ElevatedButton.styleFrom(
-                          fixedSize: Size(
-                            _width * 0.9,
-                            _height * 0.07,
-                          ),
-                        ),
-                      ),
+                  Container(
+                    alignment: Alignment.center,
+                    child: TextButton(
+                      child: Text('新規登録の方はこちら', style: TextStyle(color: Color.fromRGBO(190, 2, 255, 1), fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 20)),
+                      onPressed: () => Navigator.of(context).pushNamed("/LoginYetPage"),
+                      style: ElevatedButton.styleFrom(fixedSize: Size(_width * 0.9, _height * 0.07)),
                     ),
-                    SizedBox(
-                      height: _height * 0.02,
+                  ),
+                  Container(
+                    alignment: Alignment.center,
+                    child: TextButton(
+                      child: Text('パスワードを忘れた方はこちら', style: TextStyle(color: Color.fromRGBO(190, 2, 255, 1), fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 20)),
+                      onPressed: () => Navigator.of(context).pushNamed("/LoginSendResetmailPage"),
+                      style: ElevatedButton.styleFrom(fixedSize: Size(_width * 0.9, _height * 0.07)),
                     ),
-                  ],
-                );
-              }
-            ),
+                  ),
+                  SizedBox(height: _height * 0.02),
+                ],
+              );
+            }),
           ),
         ),
       ),

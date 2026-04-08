@@ -1,5 +1,6 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/widgets.dart';
 import 'package:qganizer/domain/quecontentinfo.dart';
@@ -297,10 +298,7 @@ class StockEventModel extends ChangeNotifier{
     final snapshots =
     await FirebaseFirestore.instance.collection('users').doc(uid).get();
     final data = snapshots.data();
-    final myname = data?['name'];
     final myusername = data?['username'];
-    final myicon = data?['icon'];
-
     final doc =
     await FirebaseFirestore.instance
         .collection('users').doc(myid)
@@ -381,6 +379,67 @@ class StockEventModel extends ChangeNotifier{
     }).toList();
     this.quecontentinfo = quecontentinfo;
     notifyListeners();
+  }
+
+  final functions = FirebaseFunctions.instanceFor(region: 'us-central1');
+
+  Future<bool> verifyPassword(String ownerId, String roomId, String enteredPassword) async {
+    try {
+      // 1. 作成したCloud Functionを呼び出す準備
+      final HttpsCallable callable = FirebaseFunctions.instance.httpsCallable('checkRoomPassword');
+
+      // 2. 必要な情報をサーバーに送信
+      final HttpsCallableResult result = await callable.call(<String, dynamic>{
+        'ownerId': ownerId,
+        'roomId': roomId,
+        'password': enteredPassword, // ユーザーが入力した生のパスワードを送る
+      });
+
+      // 3. サーバーからの「採点結果」を受け取る
+      if (result.data['result'] == 'success') {
+        print("パスワードが一致しました！");
+        // ここで画面遷移などの入室処理を行う
+        return true;
+      } else {
+        print("パスワードが違います。");
+        return false;
+      }
+    } on FirebaseFunctionsException catch (e) {
+      print("Cloud Functionの呼び出しエラー: ${e.message}");
+      return false;
+    } catch (e) {
+      print("予期せぬエラー: $e");
+      return false;
+    }
+  }
+  Future<bool> checkPasswordWithFunction({
+    required String ownerId,
+    required String roomId,
+    required String guessPassword,
+  }) async {
+    try {
+      // Cloud Functionに渡すデータをMap形式で作成
+      final data = {
+        'ownerId': ownerId,
+        'roomId': roomId,
+        'guessPassword': guessPassword,
+      };
+
+      // Cloud Functionを呼び出し、処理が終わるのを待つ
+      await functions.httpsCallable('checkRoomPassword').call(data);
+
+      // ここまでエラーなく到達すれば、認証成功
+      return true;
+
+    } on FirebaseFunctionsException catch (e) {
+      // Cloud Functionがエラーを返した場合 (例: パスワード間違い)
+      print("Cloud Function Error: ${e.code} - ${e.message}");
+      return false;
+    } catch (e) {
+      // その他の予期せぬエラー
+      print("An unexpected error occurred: $e");
+      return false;
+    }
   }
 }
 

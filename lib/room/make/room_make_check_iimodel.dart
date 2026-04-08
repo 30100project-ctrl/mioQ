@@ -10,7 +10,6 @@ class RoomMakeCheckModel extends ChangeNotifier{
 
   //登録時に入るデータ
   String? name;
-  String? email;
   String? password;
   String? roomname;
   String? roomsub;
@@ -69,71 +68,52 @@ class RoomMakeCheckModel extends ChangeNotifier{
     }
   }
 
-  Future makeroom() async {
+  final functions = FirebaseFunctions.instanceFor(region: 'us-central1');
 
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-        final doc = FirebaseFirestore.instance
-            .collection('users').doc(uid)
-            .collection('hostRoom').doc();
-        await doc.set({
-          'date': nowtime,
-          'qwner': uid,
-          'delete':false,
-          'makeroom' :{
-            'id': doc.id,
-            'type': 'room',
-            'roomname': roomname,
-            'roomsub': roomsub,
-            'roompassword': roompassword,
-            'openmode': openmode,
-            'openlimit': openlimit,
-            'plan': plan,
-            'queCount': queCount,
-            'queLimit': queCount,
-            'peopleCount': peopleCount,
-            'peopleLimit': peopleCount,
-            'cap': cap,
-          }
-        });
+  Future<String?> makeroom() async {
+    // makeRoomMassegeIsLoading = true; // isLoadingの管理は呼び出し元で行うのが望ましい
+    // notifyListeners();
 
+    try {
+      // Cloud Functionに渡すデータをまとめる
+      final Map<String, dynamic> roomData = {
+        'roomname': roomname,
+        'roomsub': roomsub,
+        'roompassword': roompassword,
+        'openmode': openmode,
+        'openlimit': openlimit,
+        'plan': plan,
+        'queCount': queCount,
+        'peopleCount': peopleCount,
+        'cap': cap,
+      };
 
-    makeRoomMassegeIsLoading = true;
-      while (fullFinal == true) {
-        number += 1;
-        final DocumentSnapshot<Map<String, dynamic>> snapshot2 =
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .collection('checker')
-            .doc('follower-stock$number-$uid')
-            .get();
+      // Cloud Functionを呼び出す
+      final result = await functions.httpsCallable('createRoom').call(roomData);
 
-        if (!snapshot2.exists) {
-          print("Document follower-stock$number-$uid does not exist. Ending loop.");
-          fullFinal = false;
-          break;
-        }
+      print("Cloud Function 'createRoom' called successfully.");
 
-        final data3 = snapshot2.data();
-        this.full = data3?['full'] as bool? ?? false;
-        List<String> currentIterationPushIds = [];
-        final dynamic rawPushIds = data3?['id'];
+      // 成功した場合、Cloud Functionから返されたroomIdを取得できる
+      final String? newRoomId = result.data?['roomId'];
 
-        if (rawPushIds is List) {
-          currentIterationPushIds = rawPushIds.map((item) => item.toString()).toList();
-        }
+      // makeRoomMassegeIsLoading = false;
+      // notifyListeners();
+      return newRoomId; // 成功したルームIDを返す
 
-        if (currentIterationPushIds.isEmpty) {
-          fullFinal = this.full!;
-          if (fullFinal == false) {
-            print("Document follower-stock$number-$uid had no pushIds and its 'full' was false. Ending loop.");
-          } else {
-            print("Document follower-stock$number-$uid had no pushIds but its 'full' was true. Continuing loop.");
-          }
-        } else {
-        }
-      }
-    makeRoomMassegeIsLoading = false;
+    } on FirebaseFunctionsException catch (e) {
+      // Cloud Functionが投げたエラーをハンドリングする
+      print("Cloud Function 'createRoom' failed with error code: ${e.code}");
+      print("Error message: ${e.message}");
+      // makeRoomMassegeIsLoading = false;
+      // notifyListeners();
+      return null; // 失敗
+    } catch (e) {
+      // その他の予期せぬエラー
+      print("An unexpected error occurred: $e");
+      // makeRoomMassegeIsLoading = false;
+      // notifyListeners();
+      return null; // 失敗
+    }
   }
 
   Future makemessage() async {
@@ -194,8 +174,8 @@ class RoomMakeCheckModel extends ChangeNotifier{
     }
 
     // キューのタイトルとルーム名がセットされているか確認 (通知メッセージに使われるため)
-    final String notificationTitle = 'ルーム：${this.roomname ?? "未設定"}';
-    final String notificationBody = 'が作成されました。'; // 必要に応じて変更
+    final String notificationTitle = 'mioQからの通知';
+    final String notificationBody = '新しいルームが作成されました!'; // 必要に応じて変更
 
     if (this.roomname == null || this.roomname!.isEmpty) {
       debugPrint("Warning: Room name is not set. Notification message might be incomplete.");
@@ -276,7 +256,6 @@ class RoomMakeCheckModel extends ChangeNotifier{
 
     // 2. Cloud Function を呼び出して通知を送信
     try {
-      print(allCheckerUserIds);
       final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsers'); // 作成したCloud Function名
       final HttpsCallableResult result = await callable.call(<String, dynamic>{
         'targetUserIds': allCheckerUserIds, // 通知対象のユーザーIDのリスト
@@ -332,7 +311,6 @@ class RoomMakeCheckModel extends ChangeNotifier{
     await doc.set({
       'saveroom' :{
         'uid': uid,
-        'type': 'room',
         'roomname': roomname,
         'roomsub': roomsub,
         'roompassword': roompassword,
@@ -396,7 +374,6 @@ class RoomMakeCheckModel extends ChangeNotifier{
       list.add({
         'date': date,
         'id': makeroom['id'],
-        'type': makeroom['type'],
         'roomname': makeroom['roomname'],
         'roomsub': makeroom['roomsub'],
         'roompassword': makeroom['roompassword'],
@@ -412,7 +389,6 @@ class RoomMakeCheckModel extends ChangeNotifier{
         data['delete'],
         date,
         makeroom['id'],
-        makeroom['type'],
         makeroom['roomname'],
         makeroom['roomsub'],
         makeroom['roompassword'],
@@ -488,7 +464,7 @@ class RoomMakeCheckModel extends ChangeNotifier{
     this.allowList = allowlist;
     notifyListeners();
   }
-  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "us-central1");
+
   Future<void> pushNow(token) async {
     try {
       final HttpsCallable callable = functions.httpsCallable('pushtalk');

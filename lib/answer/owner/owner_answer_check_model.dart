@@ -43,7 +43,6 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
   String? queid;
   String? roomid;
   String? voteid;
-  String? tokenText;
   String? myname;
   int? pushCount;
   int? peopleCount;
@@ -225,15 +224,6 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
         );
       }).toList();
       this.allowList = allowlist;
-
-      for (String id in ids){
-        final snapshots =
-        await FirebaseFirestore.instance.collection('users').doc(id).snapshots();
-        snapshots.listen((snapshot) {
-          final data = snapshot.data();
-          tokenText = data!['fcm'];
-        });
-      }
     }
 
 
@@ -421,7 +411,7 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
         'queMassegeType':'que',
         'queMassege':
         'ルーム：\n"$roomname"\nで、、\n'
-            'キュータイトル：\n"$title"\nの答えが発表されました。\n',
+            'キュー：\n"$title"\nの答えが発表されました。\n',
         'date':nowtime,
         'accessId':roomid,
       });
@@ -430,7 +420,7 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
         'queMassegeType':'que',
         'queMassege':
         'ルーム：\n"$roomname"\nで、\n'
-            'キュータイトル：\n"$title"\nの答えが発表されました。\n',
+            'キュー：\n"$title"\nの答えが発表されました。\n',
         'date':nowtime,
         'accessId':roomid,
       },);
@@ -439,7 +429,7 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
         'massegeType':'que',
         'massege':
         'ルーム：\n"$roomname"\nで、\n'
-            'キュータイトル：\n"$title"\nの答えが発表されました。\n \n',
+            'キュー：\n"$title"\nの答えが発表されました。\n \n',
         'date':nowtime,
         'accessId':roomid,
         'queMassegeType':'',
@@ -456,8 +446,8 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
     }
 
     // キューのタイトルとルーム名がセットされているか確認 (通知メッセージに使われるため)
-    final String notificationTitle = 'ルーム：${this.roomname ?? "未設定"}にて、キュー：${this.title ?? "未設定"}';
-    final String notificationBody = 'の答えが発表されました'; // 必要に応じて変更
+    final String notificationTitle = 'mioQからの通知';
+    final String notificationBody = 'キューの答えが発表されました!'; // 必要に応じて変更
 
     if (this.title == null || this.title!.isEmpty) {
       debugPrint("Warning: Que title is not set. Notification message might be incomplete.");

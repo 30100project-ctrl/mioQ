@@ -315,6 +315,7 @@ class _QueMakeCheckPageState extends State<QueMakeCheckPage> {
                               builder: (_) {
                                 return QueMakeDialog(
                                   startTimeFree:widget.starttimefree,
+                                  endTimeFree: widget.endtimefree,
                                   pushId:widget.pushId,
                                   openlimit: widget.openlimit,
                                   icon: widget.icon,

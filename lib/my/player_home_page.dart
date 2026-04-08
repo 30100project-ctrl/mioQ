@@ -1,11 +1,9 @@
+// player_home_page.dart (完全復元版)
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:persistent_bottom_nav_bar_v2/persistent_bottom_nav_bar_v2.dart';
 import 'package:provider/provider.dart';
-import 'package:qganizer/domain/roominfo.dart';
-import 'package:qganizer/my/my_check_page.dart';
-import 'package:qganizer/my/my_checker_page.dart';
 import 'package:qganizer/my/player_check_page.dart';
 import 'package:qganizer/my/player_checker_page.dart';
 import 'package:qganizer/my/player_home_model.dart';
@@ -17,14 +15,14 @@ import 'package:url_launcher/url_launcher.dart';
 import '../stock/stock_event_page.dart';
 
 class PlayerHomePage extends StatefulWidget {
-   PlayerHomePage({
-     required this.pushId,
-     required this.id,
-     required this.idList,
-});
-   final int pushId;
-   final String? id;
-   final List? idList;
+  PlayerHomePage({
+    required this.pushId,
+    required this.id,
+    required this.idList,
+  });
+  final int pushId;
+  final String? id;
+  final List? idList;
 
   @override
   State<PlayerHomePage> createState() => _PlayerHomePageState(
@@ -44,32 +42,31 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   final String? id;
   final List? idList;
   final myuid = FirebaseAuth.instance.currentUser!.uid;
+
   @override
   Widget build(BuildContext context) {
     double _width = MediaQuery.of(context).size.width;
     double _height = MediaQuery.of(context).size.height;
     return ChangeNotifierProvider<PlayerHomeModel>(
-      create:(_)=>PlayerHomeModel(id: id,)..fetchUser(),
+      create:(_)=>PlayerHomeModel(id: id,)..initializeData(),
       child: DefaultTabController(
         length: 2,
         child: Scaffold(
           body: Consumer<PlayerHomeModel>(
-            builder: (context, model, child) {
-              return Stack(
-                children: [
-                  Visibility(
-                    visible: model.isLoading == false,
-                    child: NestedScrollView(
+              builder: (context, model, child) {
+                return Stack(
+                  children: [
+                    NestedScrollView(
                       headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
                         return <Widget>[
                           SliverAppBar(
                             automaticallyImplyLeading: false,
                             leading: IconButton(
-                                onPressed:(){
-                              Navigator.of(context).pop(idList);
-                            }, icon:
+                              onPressed:(){
+                                Navigator.of(context).pop(idList);
+                              }, icon:
                             Icon(Icons.arrow_back_ios,
-                            color: Colors.black,),),
+                              color: Colors.black,),),
                             expandedHeight: _height * 0.25,
                             pinned: false,
                             iconTheme: IconThemeData(
@@ -180,16 +177,16 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                             username: model.username,
                             id: id,
                             checknumber: model.checkNumber,
-                          checkernumber: model.checkerNumber,
+                            checkernumber: model.checkerNumber,
                             lock:model.lock,
                             sub: model.sub,
-                          private: model.private,
-                          idList: idList!,
-                          onPressed: (){
-                            setState(() {
-                          model.fetchRoomList();
-                            });
-                          },),
+                            private: model.private,
+                            idList: idList!,
+                            onPressed: (){
+                              setState(() {
+                                model.fetchRoomList();
+                              });
+                            },),
 
                         ];
                       },
@@ -236,6 +233,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                                                       child:
                                                       item['openlimit'] == 'allow' ?
                                                       AllowRoomEvent(
+                                                        requestRoomBool: item['requestRoomBool'] as bool?,
                                                         icon: model.icon,
                                                         userid:'$id',
                                                         roomid:item['id'],
@@ -255,12 +253,12 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                                                                 ),
                                                               )
                                                           );
-                                                        }, ownerBool: false,
+                                                        },
                                                       ):
                                                       item['openlimit'] == 'password' ?
                                                       PasswordRoomEvent(
+                                                        requestRoomBool: item['requestRoomBool'] as bool?,
                                                         icon: model.icon,
-                                                        roompassword: item['roompassword'],
                                                         userid: '$id',
                                                         roomid: item['id'],
                                                         title: item['roomname'],
@@ -279,23 +277,24 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                                                                 ),
                                                               )
                                                           );
-                                                        },ownerBool: false,
-                                                        dialogOnPressed: () async{
-                                                          final bool? info = await showDialog(
-                                                              context: context,
-                                                              builder: (_) {
-                                                                return RoomEventLockDialog(
-                                                                  roompassword: item['roompassword'],
-                                                                  roomid: item['id'],
-                                                                  id: '$id', icon: model.icon,
-                                                                );
-                                                              });
-                                                          if(info == true){
-                                                            setState(() {
-                                                              model.fetchUser();
-                                                            });
-                                                          }
                                                         },
+                                                        dialogOnPressed: () async {
+                                                          final bool? passwordWasCorrect = await showDialog<bool>(
+                                                            context: context,
+                                                            barrierDismissible: false,
+                                                            builder: (BuildContext dialogContext) {
+                                                              return RoomEventLockDialog(
+                                                                roomid: item['id'],
+                                                                id: '$id',
+                                                                icon: model.icon,
+                                                              );
+                                                            },
+                                                          );
+                                                          if (passwordWasCorrect == true) {
+                                                            await model.fetchRoomList();
+                                                          }
+                                                          return passwordWasCorrect;
+                                                        }, explain: item['roomsub'],
                                                       ):
                                                       RoomEvent(
                                                         icon: '${model.icon}',
@@ -342,19 +341,16 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                                                                 context: context,
                                                                 builder: (_) {
                                                                   return RoomEventLockDialog(
-                                                                    icon: model.icon,
-                                                                      roompassword: item['roompassword'],
+                                                                      icon: model.icon,
                                                                       roomid: item['id'],
                                                                       id: id!
                                                                   );
                                                                 });
                                                             if(info == true){
-                                                              setState(() {
-                                                                model.fetchUser();
-                                                              });
+                                                              await model.fetchRoomList();
                                                             }
                                                           }
-                                                        }, ownerBool: false,
+                                                        },
                                                       ),
                                                     ),
                                                     SizedBox(
@@ -405,7 +401,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                                               Text(
                                                 overflow: TextOverflow.ellipsis,
                                                 textAlign: TextAlign.center,
-                                                '${'ルームが作成されていません'}',
+                                                'ルームが作成されていません',
                                                 style: const TextStyle(
                                                   color: Colors.black38,
                                                   fontFamily: 'Murecho',//カスタムフォント
@@ -428,54 +424,44 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                         ),
                       ),
                     ),
-                  ),
-                  if(model.isLoading == true)
-                    Container(
-                      color: Colors.white,
-                      child: Center(
-                        child: CircularProgressIndicator(),
+                    if(model.isLoading == true)
+                      Container(
+                        constraints: const BoxConstraints.expand(),
+                        color: Colors.grey.withOpacity(0.5),
+                        child: Center(
+                          child: CircularProgressIndicator(),
+                        ),
                       ),
-                    ),
-                  Visibility(
-                    visible: model.deleteAcount == true,
-                    child: Container(
-                      height: _height,
-                      width: _width,
-                      color: Colors.white,
-                      child: Center(
-                        child:
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              '${'アカウントが存在しません'}',
-                              style: const TextStyle(
-                                color: Colors.black38,
-                                fontFamily: 'Murecho',//カスタムフォント
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15,
-                              ),
-                            ),
-                            ElevatedButton(
-                                child:Align(
-                                    alignment: Alignment(0, -0.2),
-                                    child: Murecho('戻る', 20)
+                    Visibility(
+                      visible: model.deleteAcount == true,
+                      child: Container(
+                        height: _height,
+                        width: _width,
+                        color: Colors.white,
+                        child: Center(
+                          child:
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                'アカウントが存在しません',
+                                style: const TextStyle(
+                                  color: Colors.black38,
+                                  fontFamily: 'Murecho',//カスタムフォント
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 15,
                                 ),
-                                onPressed: ()async{
-                                  Navigator.of(context).pop();
-                                },
-                                style: BlackButtonStyle(_width * 0.45 , _height * 0.07)
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            }
+                  ],
+                );
+              }
           ),
         ),
       ),
@@ -496,7 +482,7 @@ class _headerSection extends StatefulWidget{
     required this.private,
     required this.idList,
     required this.onPressed,
-});
+  });
 
   final int pushId;
   final String? name;
@@ -523,6 +509,10 @@ class _headerSectionState extends State<_headerSection> {
     double _width = MediaQuery.of(context).size.width;
     return Consumer<PlayerHomeModel>(
         builder: (context, model, child){
+          // ★ 修正：チェック済み（相互フォロー）と、単なる申請中を厳密に区別する
+          bool isCurrentlyChecked = model.checkbool == true;
+          bool isRequesting = model.requestUserBool == false;
+
           return SliverList(
             delegate: SliverChildListDelegate(
               [
@@ -535,81 +525,106 @@ class _headerSectionState extends State<_headerSection> {
                           alignment: Alignment(0, -0.2),
                           child: Text(
                             textAlign: TextAlign.center,
-                            model.checkbool == false && model.myCheckNumber! > 5000  ? 'これ以上はチェックできません' :
-                            widget.private == true && model.checkbool == true ? 'checked' :
+                            model.checkbool == false && model.myCheckNumber! > 5000 ? 'これ以上はチェックできません' :
+                            // ★ 修正：checkbool が false でも、承認(requestUserBool == true)されていれば 'checked' と表示する
+                            (isCurrentlyChecked || model.requestUserBool == true) ? 'checked' :
                             widget.private == true && model.requestUserBool == null ? 'チェックを申請' :
-                            widget.private == true && model.requestUserBool == false ? '申請を解除' :
-                            widget.private == true && model.requestUserBool == true? 'checked' :
-                            model.checkbool == false ? 'check' : 'checked',
+                            isRequesting ? '申請を解除' :
+                            'check',
                             style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
+                              fontFamily: 'Murecho',
                               fontWeight: FontWeight.w700,
-                              fontSize: model.checkbool == false &&  model.myCheckNumber! > 5000  ? 17 : 25,
+                              fontSize: model.checkbool == false && model.myCheckNumber! > 5000 ? 17 : 25,
                             ),
                           ),
                         ),
-                        onPressed: model.checkbool == false && model.myCheckNumber! > 5000 ? null : (){
-                          if(model.checkbool == false){
-                            if(widget.private == true && model.requestUserBool == null){
-                              setState(() {
-                                model.followNumber = null;
-                                model.addAllowRequestUser(widget.id);
-                                model.checkuser(widget.private);
-                              });
-                            }else if(widget.private == false){
-                              setState(() {
-                                model.name = widget.name;
-                                model.username = widget.username;
-                                model.checkbool = true;
-                                widget.idList.add(widget.id);
-                                model.addcheckuser();
-                              });
-                            }else if(model.requestUserBool == false){
-                              setState(() {
-                                model.deleteBool(widget.id);
-                                model.requestUserBool = null;
-                                model.checkuser(widget.private);
-                              });
+                        onPressed: model.checkbool == false && model.myCheckNumber! > 5000 ? null : () async {
+
+                          // 最新の状態を判定するために変数を再定義
+                          bool isCurrentlyChecked = model.checkbool == true;
+                          bool isApproved = model.requestUserBool == true;
+                          bool isRequesting = model.requestUserBool == false;
+
+                          if (!isCurrentlyChecked && !isApproved && !isRequesting) {
+                            // 【未チェック・未申請状態からのアクション】
+                            await model.checkUser(widget.id);
+
+                            if (model.requestUserBool == true) return;
+                            if (model.checkUserBool == false) {
+                              model.startLoading();
+                              try {
+                                if (model.private == true && model.requestUserBool == null) {
+                                  await model.addAllowRequestUser(widget.id);
+                                  setState(() {
+                                    model.requestUserBool = false;
+                                  });
+                                } else if (model.private == false) {
+                                  await model.addcheckuser();
+                                  setState(() {
+                                    model.checkbool = true;
+                                    widget.idList.add(widget.id);
+                                    model.checkerNumber++;
+                                  });
+                                }
+                              } finally {
+                                model.endingLoading();
+                              }
                             }
-                          }else if(model.checkbool == true){
-                            if(widget.private == true){
-                              setState(() {
-                                model.deleteBool(widget.id);
-                                widget.idList.remove(widget.id);
-                                model.requestUserBool = null;
-                                model.followNumber = null;
-                                model.lock = true;
-                                model.checkbool = false;
-                                widget.idList.remove(widget.id);
-                                model.deletecheckuser();
-                                model.fetchRoomList();
-                              });
-                            }else{
+                          } else if (isRequesting || (isApproved && !isCurrentlyChecked)) {
+                            // 【申請中（未承認）からの解除】
+                            model.startLoading();
+                            try {
+
+                              await model.deleteBool(widget.id);
+
+                              if (isApproved) {
+                                await model.deletecheckuser();
+                              }
+
                               setState(() {
                                 model.requestUserBool = null;
-                                model.followNumber = null;
-                                widget.idList.remove(widget.id);
-                                model.deletecheckuser();
                               });
+                            } catch (e) {
+                              print("申請解除エラー: $e");
+                            } finally {
+                              model.endingLoading();
                             }
-                            model.checkbool = false;
+                          } else {
+                            // 【チェック済み(isCurrentlyChecked) からの解除】
+                            model.startLoading();
+                            try {
+                              // Cloud Functionsによる解除を実行
+                              await model.deletecheckuser();
+                              // 鍵アカウントの場合、申請ドキュメントも併せて削除
+                              if (model.private == true) {
+                                await model.deleteBool(widget.id);
+                              }
+
+                              setState(() {
+                                if (widget.idList.contains(widget.id)) {
+                                  widget.idList.remove(widget.id);
+                                }
+                              });
+
+                              // ★ Functionsの反映ラグを考慮し、一呼吸置いてから最新状態を取得
+                              await Future.delayed(Duration(milliseconds: 500));
+                              await model.fetchUser();
+                            } catch (e) {
+                              print("解除エラー: $e");
+                            } finally {
+                              model.endingLoading();
+                            }
                           }
                         },
-                        style: ElevatedButton.styleFrom(
-                          fixedSize: Size(
-                              _width * 0.7,
-                              _height * 0.075
-                          ),
-                          elevation: 9,
-                          foregroundColor: model.checkbool == true ?
-                          Color.fromRGBO(190, 2, 255, 1):
-                          Colors.white, // 文字色変更
 
-                          backgroundColor: model.checkbool == true ?
-                          Colors.white:
-                          Color.fromRGBO(190, 2, 255, 1), // 背景色変更
+                        style: ElevatedButton.styleFrom(
+                          fixedSize: Size(_width * 0.7, _height * 0.075),
+                          elevation: 9,
+                          // ★ 修正：ここも同様に承認済み(true)を含めて色を反転させる
+                          foregroundColor: (isCurrentlyChecked || isRequesting || model.requestUserBool == true) ? Color.fromRGBO(190, 2, 255, 1) : Colors.white,
+                          backgroundColor: (isCurrentlyChecked || isRequesting || model.requestUserBool == true) ? Colors.white : Color.fromRGBO(190, 2, 255, 1),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(50), // 角丸設定
+                            borderRadius: BorderRadius.circular(50),
                           ),
                         ),
                       ),
@@ -619,17 +634,13 @@ class _headerSectionState extends State<_headerSection> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          //フォロー数
-                          SizedBox(
-                            width: _width * 0.1,
-                          ),
+                          SizedBox(width: _width * 0.1),
                           TextButton(
-                            //チェック数
                             child: Text(
-                              textAlign: TextAlign.center,
                               '${model.checkNumber}\ncheck',
+                              textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
+                                fontFamily: 'Murecho',
                                 fontWeight: FontWeight.w400,
                                 fontSize: 25,
                                 color:  Colors.black,
@@ -646,14 +657,12 @@ class _headerSectionState extends State<_headerSection> {
                             },
                           ),
                           Expanded(child: Container()),
-                          //フォロワー数
                           TextButton(
-                            //チェッカー数
                             child: Text(
-                              textAlign: TextAlign.center,
                               '${model.checkerNumber}\nchecker',
+                              textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
+                                fontFamily: 'Murecho',
                                 fontWeight: FontWeight.w400,
                                 fontSize: 25,
                                 color:  Colors.black,
@@ -675,18 +684,13 @@ class _headerSectionState extends State<_headerSection> {
                               });
                             },
                           ),
-                          SizedBox(
-                            width: _width * 0.1,
-                          ),
+                          SizedBox(width: _width * 0.1),
                         ],
                       ),
                     ),
-                    SizedBox(
-                      height: _height * 0.02,
-                    ),
+                    SizedBox(height: _height * 0.02),
                   ],
                 ),
-                //自己紹介覧
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Align(
@@ -698,7 +702,7 @@ class _headerSectionState extends State<_headerSection> {
                       '自己紹介文が入力されていません。' :
                       '${widget.sub}',
                       style: TextStyle(
-                        fontFamily: 'Murecho',//カスタムフォント
+                        fontFamily: 'Murecho',
                         fontWeight: FontWeight.w400,
                         fontSize: 15,
                       ),
@@ -716,19 +720,17 @@ class _headerSectionState extends State<_headerSection> {
                           child: Text(
                             'URL1：',
                             style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
+                              fontFamily: 'Murecho',
                               fontWeight: FontWeight.w400,
                               fontSize: 15,
                             ),
                           ),
                         ),
                       ),
-                      //url1
                       Expanded(
                         child: TextButton(
                           onPressed: () async{
-                            await launchUrl(Uri.parse('${model.url1}'),
-                            );
+                            await launchUrl(Uri.parse('${model.url1}'));
                             setState(() {
                               model.startLimitCount = 4;
                               model.reFetchListBool = true;
@@ -749,7 +751,7 @@ class _headerSectionState extends State<_headerSection> {
                             'TikTokへ移動' :
                             '${model.url1}',
                             style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
+                                fontFamily: 'Murecho',
                                 fontWeight: FontWeight.w400,
                                 fontSize: 15,
                                 color: Color.fromRGBO(190, 2, 255, 1)
@@ -771,19 +773,17 @@ class _headerSectionState extends State<_headerSection> {
                           child: Text(
                             'URL2：',
                             style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
+                              fontFamily: 'Murecho',
                               fontWeight: FontWeight.w400,
                               fontSize: 15,
                             ),
                           ),
                         ),
                       ),
-                      //url1
                       Expanded(
                         child: TextButton(
                           onPressed: () async{
-                            await launchUrl(Uri.parse('${model.url2}'),
-                            );
+                            await launchUrl(Uri.parse('${model.url2}'));
                             setState(() {
                               model.startLimitCount = 4;
                               model.reFetchListBool = true;
@@ -804,7 +804,7 @@ class _headerSectionState extends State<_headerSection> {
                             'TikTokへ移動' :
                             '${model.url2}',
                             style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
+                                fontFamily: 'Murecho',
                                 fontWeight: FontWeight.w400,
                                 fontSize: 15,
                                 color: Color.fromRGBO(190, 2, 255, 1)

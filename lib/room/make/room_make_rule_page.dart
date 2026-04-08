@@ -359,7 +359,7 @@ class _RoomMakeRulePageState extends State<RoomMakeRulePage> {
                                 style: TextStyle(
                                   fontFamily: 'Murecho',//カスタムフォント
                                   fontWeight: FontWeight.w400,
-                                  fontSize: 18,
+                                  fontSize: 15,
                                 ),
                               ),
                               Expanded(

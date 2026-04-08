@@ -8,7 +8,6 @@ import 'package:qganizer/domain/roominfo.dart';
 
 class MyHomeModel extends ChangeNotifier{
   bool isLoading = false;
-  String? email;
   String? name;
   String? username;
 
@@ -78,17 +77,29 @@ class MyHomeModel extends ChangeNotifier{
       final data = snapshots.data();
       this.name = data?['name'];
       this.username = data?['username'];
-      this.checkNumber = data?['checkNumber'];
-      this.checkerNumber = data?['checkerNumber'];
-      this.sub = data?['sub'];
-      this.url1 = data?['url1'];
-      this.url2 = data?['url2'];
-      this.icon = data?['icon'];
-      this.private = data?['private'];
-      fetchRoomList();
-      fetchPlayLists();
-      endingLoading();
-      notifyListeners();
+    int totalCheck = 0;
+    int totalChecker = 0;
+    final shardSnapshots = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('shards')
+        .get();
+
+    for (var doc in shardSnapshots.docs) {
+      totalCheck += (doc.data()['checkNumber'] as num? ?? 0).toInt();
+      totalChecker += (doc.data()['checkerNumber'] as num? ?? 0).toInt();
+    }
+    this.checkNumber = totalCheck;
+    this.checkerNumber = totalChecker;
+    this.sub = data?['sub'];
+    this.url1 = data?['url1'];
+    this.url2 = data?['url2'];
+    this.icon = data?['icon'];
+    this.private = data?['private'];
+    fetchRoomList();
+    fetchPlayLists();
+    endingLoading();
+    notifyListeners();
   }
 
   void fetchReUser() async{
@@ -99,8 +110,20 @@ class MyHomeModel extends ChangeNotifier{
     final data = snapshots.data();
     this.name = data?['name'];
     this.username = data?['username'];
-    this.checkNumber = data?['checkNumber'];
-    this.checkerNumber = data?['checkerNumber'];
+    int totalCheck = 0;
+    int totalChecker = 0;
+    final shardSnapshots = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('shards')
+        .get();
+
+    for (var doc in shardSnapshots.docs) {
+      totalCheck += (doc.data()['checkNumber'] as num? ?? 0).toInt();
+      totalChecker += (doc.data()['checkerNumber'] as num? ?? 0).toInt();
+    }
+    this.checkNumber = totalCheck;
+    this.checkerNumber = totalChecker;
     this.sub = data?['sub'];
     this.url1 = data?['url1'];
     this.url2 = data?['url2'];
@@ -132,7 +155,6 @@ class MyHomeModel extends ChangeNotifier{
         list.add({
           'delete': data['delete'],
           'date': date,
-          'type': makeroom['type'],
           'id': makeroom['id'],
           'roomname': makeroom['roomname'],
           'roomsub': makeroom['roomsub'],
@@ -147,7 +169,6 @@ class MyHomeModel extends ChangeNotifier{
         return RoomInfo(
           data['delete'],
           date,
-          makeroom['type'],
           makeroom['id'],
           makeroom['roomname'],
           makeroom['roomsub'],
@@ -196,7 +217,6 @@ class MyHomeModel extends ChangeNotifier{
       list.add({
         'delete':data['delete'],
         'date': date,
-        'type': makeroom['type'],
         'id': makeroom['id'],
         'roomname': makeroom['roomname'],
         'roomsub': makeroom['roomsub'],
@@ -211,7 +231,6 @@ class MyHomeModel extends ChangeNotifier{
       return RoomInfo(
         data['delete'],
         date,
-        makeroom['type'],
         makeroom['id'],
         makeroom['roomname'],
         makeroom['roomsub'],

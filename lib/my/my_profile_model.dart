@@ -27,8 +27,6 @@ class MyProfileModel extends ChangeNotifier{
   final url1Controller = TextEditingController();
   final url2Controller = TextEditingController();
 
-  String? email;
-
   String? name;
   String? sub;
   String? url1;
@@ -57,11 +55,6 @@ class MyProfileModel extends ChangeNotifier{
     notifyListeners();
   }
 
-  void setEmail(String email){
-    this.email = email;
-    notifyListeners();
-  }
-
   void setSub(String sub){
     this.sub = sub;
     notifyListeners();
@@ -79,7 +72,6 @@ class MyProfileModel extends ChangeNotifier{
 
   void fetchUser() async{
     final user = FirebaseAuth.instance.currentUser;
-    this.email = user?.email;
 
     final uid = FirebaseAuth.instance.currentUser!.uid;
     final snapshot =

@@ -316,7 +316,7 @@ class RoomMakeCheckPage extends StatelessWidget {
                                 style: TextStyle(
                                   fontFamily: 'Murecho',//カスタムフォント
                                   fontWeight: FontWeight.w400,
-                                  fontSize: 20,
+                                  fontSize: 15,
                                 ),
                               ),
                             ),

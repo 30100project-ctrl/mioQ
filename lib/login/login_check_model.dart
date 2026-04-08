@@ -21,6 +21,7 @@ class LoginCheckModel extends ChangeNotifier{
   String? password;
   String? tokenText;
   String? repassword;
+  String? selectedTimeZoneId;
 
   //ログインした後に入るデータ。今は空。
   int? checkNumber;
@@ -54,7 +55,14 @@ class LoginCheckModel extends ChangeNotifier{
   final fcm = FirebaseMessaging.instance;
   Future getToken() async {
     final token = await fcm.getToken();
-      tokenText = token!;
+    if (token != null) {
+      tokenText = token;
+    } else {
+      // トークンが取得できなかった場合の処理
+      tokenText = 'トークンの取得に失敗しました。';
+      print("FCM Token is null.");
+    }
+    notifyListeners();
 
     final uid = FirebaseAuth.instance.currentUser!.uid;
       final doc = FirebaseFirestore.instance
@@ -184,6 +192,7 @@ class LoginCheckModel extends ChangeNotifier{
         'password': password,
         'name': name, // あなたのコードでは'name'を使っていたので、それに合わせます
         'username': username,
+        'selectedTimeZoneId':selectedTimeZoneId,
       });
 
       // 2. Cloud Functionからの結果を確認する
@@ -251,7 +260,7 @@ class LoginCheckModel extends ChangeNotifier{
       if (user != null) {
         // 2. ユーザー作成後、Cloud Functionを呼び出してメール送信をリクエスト
         HttpsCallable callable = FirebaseFunctions.instanceFor(region: 'us-central1') // あなたのリージョンに合わせる
-            .httpsCallable('requestEmailVeritation');
+            .httpsCallable('requestEmailVerication');
 
         final response = await callable.call(<String, dynamic>{
           'userId': user.uid,

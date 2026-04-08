@@ -52,8 +52,8 @@ class _AnswerCheckPageState extends State<AnswerCheckPage> {
     final sd = widget.startTime?.toDate().timeZoneOffset;
     DateTime nowtimeE = DateTime.now().toUtc().add(ed!);
     DateTime nowtimeS = DateTime.now().toUtc().add(sd!);
-    return ChangeNotifierProvider<AnswerCheckModel>.value(
-      value:AnswerCheckModel(
+    return ChangeNotifierProvider<AnswerOwnerCheckModel>.value(
+      value:AnswerOwnerCheckModel(
           myid: widget.myid, 
           roomid: widget.roomid,
           queid: widget.queid)..fetchUser(),
@@ -73,7 +73,7 @@ class _AnswerCheckPageState extends State<AnswerCheckPage> {
           ),
           centerTitle: true,
         ),
-        body: Consumer<AnswerCheckModel>(
+        body: Consumer<AnswerOwnerCheckModel>(
             builder: (context, model, child) {
             return SingleChildScrollView(
               child: Column(
@@ -232,7 +232,7 @@ class _AnswerCheckPageState extends State<AnswerCheckPage> {
                       ),
                     ),
                   ),
-                  Consumer<AnswerCheckModel>(builder: (context, model, child){
+                  Consumer<AnswerOwnerCheckModel>(builder: (context, model, child){
                     final List<QueContentInfo>? quecontentinfo = model.quecontentinfo;
                     if (quecontentinfo == null || quecontentinfo.isEmpty){
                       return Text('データ取得中');

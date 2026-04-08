@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_native_timezone/flutter_native_timezone.dart';
 import 'package:qganizer/domain/allowlist.dart';
 import 'package:qganizer/domain/quecontentinfo.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -31,6 +32,7 @@ class QueMakeCheckModel extends ChangeNotifier{
   String? playerpointcheck;
   String? playernowcheck;
   String? pushNotificationId;
+  String? timezone;
   int? queCount;
   var queList;
   Timestamp? starttime;
@@ -179,6 +181,7 @@ class QueMakeCheckModel extends ChangeNotifier{
     await FirebaseFirestore.instance.collection('users').doc(uid).get();
     final data = snapshots.data();
     this.pushId = data?['pushId'];
+    this.timezone = data?['timezone'];
     notifyListeners();
   }
 
@@ -359,69 +362,6 @@ class QueMakeCheckModel extends ChangeNotifier{
     },);
 
     count = 0;
-    //
-    // if(openlimit != ''){
-    //  makeAllowmessage(uid, id);
-    // }
-    // if(openlimit == ""){
-    //   makequeMessageIsLoading = true;
-    //   while (fullFinal == true) {
-    //     number += 1;
-    //     final DocumentSnapshot<Map<String, dynamic>> snapshot2 =
-    //     await FirebaseFirestore.instance
-    //         .collection('users')
-    //         .doc(uid)
-    //         .collection('checker')
-    //         .doc('follower-stock$number-$uid')
-    //         .get();
-    //
-    //     if (!snapshot2.exists) {
-    //       print("Document follower-stock$number-$uid does not exist. Ending loop.");
-    //       fullFinal = false;
-    //       break;
-    //     }
-    //
-    //     final data3 = snapshot2.data();
-    //     this.full = data3?['full'] as bool? ?? false;
-    //     List<String> currentIterationPushIds = [];
-    //     final dynamic rawPushIds = data3?['id'];
-    //
-    //     if (rawPushIds is List) {
-    //       currentIterationPushIds = rawPushIds.map((item) => item.toString()).toList();
-    //     }
-    //
-    //     if (currentIterationPushIds.isEmpty) {
-    //       fullFinal = this.full!;
-    //       if (fullFinal == false) {
-    //         print("Document follower-stock$number-$uid had no pushIds and its 'full' was false. Ending loop.");
-    //       } else {
-    //         print("Document follower-stock$number-$uid had no pushIds but its 'full' was true. Continuing loop.");
-    //       }
-    //     } else {
-    //       final int totalIdsInCurrentList = currentIterationPushIds.length;
-    //       int processedIdCount = 0;
-    //
-    //       for (String id in currentIterationPushIds) {
-    //         final snapshots =
-    //         await FirebaseFirestore.instance.collection('users').doc(id).snapshots();
-    //         snapshots.listen((snapshot) {
-    //           final data = snapshot.data();
-    //           final fcmToken = data?['fcm'] as String?;
-    //           if (fcmToken != null) {
-    //             tokenText = fcmToken;
-    //             push(tokenText, id); // tokenText! から tokenText に変更 (nullチェック済みのため)
-    //           }
-    //
-    //           processedIdCount++;
-    //           if (processedIdCount == totalIdsInCurrentList) {
-    //             fullFinal = this.full!; // this.full は上で bool? ?? false で更新済み
-    //           }
-    //         });
-    //       }
-    //     }
-    //   }
-    //   makequeMessageIsLoading = false;
-    // }
     notifyListeners();
   }
 
@@ -621,8 +561,8 @@ class QueMakeCheckModel extends ChangeNotifier{
       });
     }else{
       await doc.set({
-        'date': nowtime,
-        'id': doc.id,
+        //'date': nowtime,
+       // 'id': doc.id,
         'delete': false,
         'makeque':{
           'startTimeFree':starttimefree,
@@ -702,7 +642,188 @@ class QueMakeCheckModel extends ChangeNotifier{
     }
   }
 
-  Future makemessage() async {
+  // Future makemessage() async {
+  //
+  //   if (makeMessageIsLoading) {
+  //     debugPrint("Notification process (makemessage) is already in progress.");
+  //     return;
+  //   }
+  //   makeMessageIsLoading = true;
+  //   _safeNotifyListeners();
+  //
+  //
+  //     final uid = FirebaseAuth.instance.currentUser!.uid;
+  //     final doc2 = FirebaseFirestore.instance
+  //         .collection('users').doc(uid);
+  //     if(openlimit == 'allow'){
+  //       await doc2.update({
+  //         'queMassegeType':'que',
+  //         'queMassege':
+  //         'ルーム：\n"$roomname"\nにて。\n'
+  //             'キュー：\n"$title"\nが作成されました。\n \n'
+  //             'ルームの入室を許可された\n'
+  //             'プレイヤーのみ回答可能です。\n',
+  //         'date':nowtime,
+  //         'accessId':id,
+  //       },);
+  //     }else if(openlimit == 'password'){
+  //       await doc2.update({
+  //         'queMassegeType':'que',
+  //         'queMassege':
+  //         'ルーム：\n"$roomname"\nにて。\n'
+  //             'キュー：\n"$title"\nが作成されました。\n \n'
+  //             'ルームの入室を許可された\n'
+  //             'プレイヤーのみ回答可能です。\n',
+  //         'date':nowtime,
+  //         'accessId':id,
+  //       },);
+  //     }else if(openlimit == ''){
+  //       await doc2.update({
+  //         'massegeType':'que',
+  //         'massege':
+  //         'ルーム：\n"$roomname"\nにて。\n'
+  //             'キュー：\n"$title"\nが作成されました。\n \n',
+  //         'date':nowtime,
+  //         'accessId':id,
+  //         'queMassegeType':'',
+  //         'queMassege':'',
+  //       },);
+  //     }// 引数は不要、クラスメンバーの id (ルームID) と queid を使用する想定
+  //
+  //   final String? currentUserId = FirebaseAuth.instance.currentUser?.uid;
+  //   if (currentUserId == null) {
+  //     debugPrint("Error: Current user is not logged in.");
+  //     makeMessageIsLoading = false;
+  //     _safeNotifyListeners();
+  //     return;
+  //   }
+  //
+  //   // キューのタイトルとルーム名がセットされているか確認 (通知メッセージに使われるため)
+  //   final String notificationTitle = 'mioQからの通知';
+  //   final String notificationBody = '新しいキューが作成されました!'; // 必要に応じて変更
+  //
+  //   if (this.title == null || this.title!.isEmpty) {
+  //     debugPrint("Warning: Que title is not set. Notification message might be incomplete.");
+  //     // 必要に応じて、ここで処理を中断するか、デフォルトのタイトルを設定する
+  //   }
+  //   if (this.roomname == null || this.roomname!.isEmpty) {
+  //     debugPrint("Warning: Room name is not set. Notification message might be incomplete.");
+  //     // 必要に応じて、ここで処理を中断するか、デフォルトのルーム名を設定する
+  //   }
+  //
+  //   // 1. チェックしてくれているユーザーのIDをFirestoreから取得し、allCheckerUserIds に格納
+  //   List<String> allCheckerUserIds = [];
+  //   List<String> deleteUserIds = [];
+  //   bool checkerFetchFull = true;
+  //   int checkerDocNumber = 0;
+  //
+  //   try {
+  //     while (checkerFetchFull) {
+  //       checkerDocNumber++;
+  //       final DocumentSnapshot<Map<String, dynamic>> checkerDocSnapshot =
+  //       await FirebaseFirestore.instance
+  //           .collection('users')
+  //           .doc(currentUserId) // 自分のID
+  //           .collection('checker') // フォロワー(チェックしてくれている人)のIDが格納されているコレクション
+  //           .doc('follower-stock$checkerDocNumber-$currentUserId') // ドキュメント命名規則に従う
+  //           .get();
+  //
+  //       if (!checkerDocSnapshot.exists) {
+  //         debugPrint("Checker document follower-stock$checkerDocNumber-$currentUserId does not exist. Ending fetch.");
+  //         checkerFetchFull = false; // ループ終了条件
+  //         break; // ループを抜ける
+  //       }
+  //
+  //       final data = checkerDocSnapshot.data();
+  //       final List<dynamic>? idsInDoc = data?['id'] as List<dynamic>?; // 'id'フィールドにユーザーIDのリストがあると仮定
+  //
+  //       if (idsInDoc != null && idsInDoc.isNotEmpty) {
+  //         allCheckerUserIds.addAll(idsInDoc.map((id) => id.toString()).toList());
+  //       }
+  //
+  //       // 'full' フラグを確認して、次のドキュメントを取得するか判断
+  //       // (元のコードのロジックを参考にしています)
+  //       checkerFetchFull = data?['full'] as bool? ?? false;
+  //
+  //       // 元のコードにあった、'full'がfalseでもIDがあればもう一度、というロジックを簡略化
+  //       // checkerFetchFull が false なら、次のループの開始条件で終了する
+  //       if (!checkerFetchFull) {
+  //         debugPrint("Checker document follower-stock$checkerDocNumber-$currentUserId has 'full':false. Will stop fetching after this document if no more IDs.");
+  //       }
+  //     }
+  //     allCheckerUserIds = allCheckerUserIds.toSet().toList(); // 重複を除外
+  //
+  //     debugPrint("Fetched all checker user IDs: ${allCheckerUserIds.length} users -> $allCheckerUserIds");
+  //
+  //   } catch (e) {
+  //     debugPrint("Error fetching checker user IDs: $e");
+  //     makeMessageIsLoading = false;
+  //     notifyListeners();
+  //     return;
+  //   }
+  //
+  //   for (String id in allCheckerUserIds){
+  //     final snapshots =
+  //     await FirebaseFirestore.instance.collection('users').doc(id).get();
+  //     final data = snapshots.data();
+  //     final pushNumber = data?['pushNumber'];
+  //     print('Id is $id,pushNumber is $pushNumber');
+  //     if(queMakeBoolList.contains(pushNumber) == false){
+  //       deleteUserIds.add(id);
+  //       print('You could remove $id!');
+  //     }
+  //   }
+  //
+  //   allCheckerUserIds.removeWhere((id) => deleteUserIds.contains(id));
+  //
+  //   if (allCheckerUserIds.isEmpty) {
+  //     debugPrint("No checker users found. No notifications will be sent.");
+  //     makeMessageIsLoading = false;
+  //     _safeNotifyListeners();
+  //     return;
+  //   }
+  //   // 2. Cloud Function を呼び出して通知を送信
+  //   try {
+  //     if(makeMessageIsLoading == true){
+  //       print(allCheckerUserIds);
+  //       final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsers'); // 作成したCloud Function名
+  //       final HttpsCallableResult result = await callable.call(<String, dynamic>{
+  //         'targetUserIds': allCheckerUserIds, // 通知対象のユーザーIDのリスト
+  //         'title': notificationTitle,
+  //         'body': notificationBody,
+  //         // 必要に応じて、ルームIDやキューIDなどの追加情報を渡す
+  //         // 'roomId': this.id,
+  //         // 'queId': this.queid,
+  //       });
+  //
+  //       debugPrint('Cloud Function result: ${result.data}');
+  //       // result.data には Cloud Function から返された情報 (例: { success: true, successCount: X, failureCount: Y }) が入る
+  //
+  //       if (result.data?['success'] == true) {
+  //         debugPrint('Notifications sent successfully via Cloud Function. Success count: ${result.data?['successCount']}, Failure count: ${result.data?['failureCount']}');
+  //       } else {
+  //         debugPrint('Cloud Function reported an issue or no notifications sent: ${result.data?['message']}');
+  //       }
+  //
+  //     }
+  //   } catch (e) {
+  //     debugPrint("Error calling Cloud Function 'sendNotificationToUsers': $e");
+  //     if (e is FirebaseFunctionsException) {
+  //       debugPrint("FirebaseFunctionsException details: Code: ${e.code}, Message: ${e.message}, Details: ${e.details}");
+  //     }
+  //   } finally {
+  //     makeMessageIsLoading = false;
+  //     _safeNotifyListeners();
+  //     debugPrint("makemessage process finished.");
+  //   }
+  //
+  // }
+
+  // QueMakeCheckModel 内 (続き)
+
+// (makemessage メソッドは前回提示したもので完成としています)
+
+  Future makemessage({bool isEndTime = false}) async {
 
     if (makeMessageIsLoading) {
       debugPrint("Notification process (makemessage) is already in progress.");
@@ -712,43 +833,43 @@ class QueMakeCheckModel extends ChangeNotifier{
     _safeNotifyListeners();
 
 
-      final uid = FirebaseAuth.instance.currentUser!.uid;
-      final doc2 = FirebaseFirestore.instance
-          .collection('users').doc(uid);
-      if(openlimit == 'allow'){
-        await doc2.update({
-          'queMassegeType':'que',
-          'queMassege':
-          'ルーム：\n"$roomname"\nにて。\n'
-              'キュー：\n"$title"\nが作成されました。\n \n'
-              'ルームの入室を許可された\n'
-              'プレイヤーのみ回答可能です。\n',
-          'date':nowtime,
-          'accessId':id,
-        },);
-      }else if(openlimit == 'password'){
-        await doc2.set({
-          'queMassegeType':'que',
-          'queMassege':
-          'ルーム：\n"$roomname"\nにて。\n'
-              'キュー：\n"$title"\nが作成されました。\n \n'
-              'ルームの入室を許可された\n'
-              'プレイヤーのみ回答可能です。\n',
-          'date':nowtime,
-          'accessId':id,
-        },);
-      }else if(openlimit == ''){
-        await doc2.set({
-          'massegeType':'que',
-          'massege':
-          'ルーム：\n"$roomname"\nにて。\n'
-              'キュー：\n"$title"\nが作成されました。\n \n',
-          'date':nowtime,
-          'accessId':id,
-          'queMassegeType':'',
-          'queMassege':'',
-        },);
-      }// 引数は不要、クラスメンバーの id (ルームID) と queid を使用する想定
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final doc2 = FirebaseFirestore.instance
+        .collection('users').doc(uid);
+    if(openlimit == 'allow'){
+      await doc2.update({
+        'queMassegeType':'que',
+        'queMassege':
+        'ルーム：\n"$roomname"\nにて。\n'
+            'キュー：\n"$title"\nが作成されました。\n \n'
+            'ルームの入室を許可された\n'
+            'プレイヤーのみ回答可能です。\n',
+        'date':nowtime,
+        'accessId':id,
+      },);
+    }else if(openlimit == 'password'){
+      await doc2.update({
+        'queMassegeType':'que',
+        'queMassege':
+        'ルーム：\n"$roomname"\nにて。\n'
+            'キュー：\n"$title"\nが作成されました。\n \n'
+            'ルームの入室を許可された\n'
+            'プレイヤーのみ回答可能です。\n',
+        'date':nowtime,
+        'accessId':id,
+      },);
+    }else if(openlimit == ''){
+      await doc2.update({
+        'massegeType':'que',
+        'massege':
+        'ルーム：\n"$roomname"\nにて。\n'
+            'キュー：\n"$title"\nが作成されました。\n \n',
+        'date':nowtime,
+        'accessId':id,
+        'queMassegeType':'',
+        'queMassege':'',
+      },);
+    }// 引数は不要、クラスメンバーの id (ルームID) と queid を使用する想定
 
     final String? currentUserId = FirebaseAuth.instance.currentUser?.uid;
     if (currentUserId == null) {
@@ -759,8 +880,12 @@ class QueMakeCheckModel extends ChangeNotifier{
     }
 
     // キューのタイトルとルーム名がセットされているか確認 (通知メッセージに使われるため)
-    final String notificationTitle = 'ルーム：${this.roomname ?? "未設定"}にて、キュー：${this.title ?? "未設定"}';
-    final String notificationBody = 'が作成されました。'; // 必要に応じて変更
+    final String notificationTitle = 'mioQからの通知';
+
+    // 修正箇所：isEndTimeフラグに基づいてメッセージを出し分け
+    final String notificationBody = isEndTime
+        ? 'キューの回答受付が終了しました!'
+        : '新しいキューが作成されました!';
 
     if (this.title == null || this.title!.isEmpty) {
       debugPrint("Warning: Que title is not set. Notification message might be incomplete.");
@@ -846,17 +971,27 @@ class QueMakeCheckModel extends ChangeNotifier{
     try {
       if(makeMessageIsLoading == true){
         print(allCheckerUserIds);
-        final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsers'); // 作成したCloud Function名
-        final HttpsCallableResult result = await callable.call(<String, dynamic>{
-          'targetUserIds': allCheckerUserIds, // 通知対象のユーザーIDのリスト
+
+        // 修正箇所：時間指定（開始指定 or 終了通知）があるかどうかでFunctionを切り替え
+        String functionName = 'sendNotificationToUsers';
+        Map<String, dynamic> parameters = {
+          'targetUserIds': allCheckerUserIds,
           'title': notificationTitle,
           'body': notificationBody,
-          // 必要に応じて、ルームIDやキューIDなどの追加情報を渡す
-          // 'roomId': this.id,
-          // 'queId': this.queid,
-        });
+        };
 
-        debugPrint('Cloud Function result: ${result.data}');
+        // 回答終了通知（isEndTime）の場合、または開始時刻指定がある場合、sendTimeSetNotificationUsers を使用
+        if (isEndTime || (starttimefree == false && !isEndTime)) {
+          functionName = 'sendTimeSetNotificationUsers';
+          parameters['scheduledTime'] = isEndTime
+              ? endtime?.toDate().toIso8601String()
+              : starttime?.toDate().toIso8601String();
+        }
+
+        final HttpsCallable callable = functions.httpsCallable(functionName);
+        final HttpsCallableResult result = await callable.call(parameters);
+
+        debugPrint('Cloud Function ($functionName) result: ${result.data}');
         // result.data には Cloud Function から返された情報 (例: { success: true, successCount: X, failureCount: Y }) が入る
 
         if (result.data?['success'] == true) {
@@ -867,21 +1002,17 @@ class QueMakeCheckModel extends ChangeNotifier{
 
       }
     } catch (e) {
-      debugPrint("Error calling Cloud Function 'sendNotificationToUsers': $e");
+      debugPrint("Error calling Cloud Function: $e");
       if (e is FirebaseFunctionsException) {
         debugPrint("FirebaseFunctionsException details: Code: ${e.code}, Message: ${e.message}, Details: ${e.details}");
       }
     } finally {
       makeMessageIsLoading = false;
-      _safeNotifyListeners(); 
+      _safeNotifyListeners();
       debugPrint("makemessage process finished.");
     }
 
   }
-
-  // QueMakeCheckModel 内 (続き)
-
-// (makemessage メソッドは前回提示したもので完成としています)
 
   Future makeAllowmessage(String roomid) async {
     if (makeMessageIsLoading) { // 共通のローディングフラグを使用
@@ -910,7 +1041,7 @@ class QueMakeCheckModel extends ChangeNotifier{
         'queMassegeType':'que',
         'queMassege':
         'ルーム：\n"$roomname"\nにて。\n'
-            'キュータイトル：\n"$title"\nが作成されました。\n \n'
+            'キュー：\n"$title"\nが作成されました。\n \n'
             'ルームの入室を許可された\n'
             'プレイヤーのみ回答可能です。\n',
         'date':nowtime,
@@ -921,7 +1052,7 @@ class QueMakeCheckModel extends ChangeNotifier{
         'massegeType':'que',
         'massege':
         'ルーム：\n"$roomname"\nにて。\n'
-            'キュータイトル：\n"$title"\nが作成されました。\n \n',
+            'キュー：\n"$title"\nが作成されました。\n \n',
         'date':nowtime,
         'accessId':id,
         'queMassegeType':'',
@@ -977,8 +1108,8 @@ class QueMakeCheckModel extends ChangeNotifier{
 
     // 通知メッセージの準備
     // this.roomname や this.title がこの時点で適切に設定されていることを確認してください。
-    final String allowNotificationTitle = 'ルーム「${this.roomname ?? "不明なルーム"}」のキュー「${this.title ?? "無題のキュー"}」';
-    final String allowNotificationBody = 'が作成/更新されました。確認してみましょう！'; // メッセージ内容は適宜調整
+    final String allowNotificationTitle = 'mioQからの通知';
+    final String allowNotificationBody = 'ルームが作成/更新されました!確認してみましょう！'; // メッセージ内容は適宜調整
 
     // Cloud Function を呼び出して通知を送信
     try {
@@ -1037,4 +1168,70 @@ class QueMakeCheckModel extends ChangeNotifier{
 //   // ... (古いロジック) ...
 // }
 
+  Future<String?> createQueByFunction() async {
+    // Cloud Functionに渡すデータを作成
+    DateTime? localStart = starttime?.toDate();
+    DateTime? localEnd = endtime?.toDate();
+
+    String? startString;
+    if (localStart != null) {
+      final location = tz.getLocation(this.timezone!); // "Asia/Tokyo" などを取得
+      final zonedTime = tz.TZDateTime.from(localStart, location);
+      startString = zonedTime.toIso8601String(); // これで "2025-11-11T09:00:00.000+09:00" のような文字列が生成される
+    }
+
+    String? endString;
+    if (localEnd != null) {
+      final location = tz.getLocation(this.timezone!);
+      final zonedTime = tz.TZDateTime.from(localEnd, location);
+      endString = zonedTime.toIso8601String();
+    }
+
+    final Map<String, dynamic> data = {
+      'roomId': id,       // あなたのコードではidがルームIDを指している
+      'icon': icon,
+      'title': title,
+      'sub': sub,
+      'queList': queList,
+      // TimestampをISO 8601形式の文字列に変換して送信
+      'starttime': startString,
+      'endtime': endString,
+      'timezone': this.timezone,
+    };
+
+    try {
+      // Cloud Functionのインスタンスを取得し、'createQue'を呼び出す
+      final HttpsCallable callable = FirebaseFunctions.instanceFor(region: "us-central1").httpsCallable('createQue');
+      final result = await callable.call(data);
+
+      // 成功した場合、Cloud Functionから返されたキューIDを取得して返す
+      if (result.data['success'] == true) {
+        final newQueId = result.data['queId'] as String?;
+        this.queid = newQueId; // モデルのqueidを更新
+        return newQueId;
+      } else {
+        // 成功フラグがfalseの場合 (念のため)
+        print("Cloud Function reported failure: ${result.data}");
+        return null;
+      }
+    } on FirebaseFunctionsException catch (e) {
+      // Cloud Functionのエラーをここでハンドリング
+      print("キューの作成に失敗しました (Functions Error): ${e.code} - ${e.message}");
+
+      // ★★★ エラーメッセージをユーザーに伝えるためのヒント ★★★
+      String userMessage = 'キューの作成に失敗しました。';
+      if (e.code == 'invalid-argument') {
+        // サーバーから送られてきたメッセージをそのまま表示する
+        userMessage = e.message ?? '入力内容に誤りがあります。';
+      } else if (e.code == 'failed-precondition') {
+        userMessage = e.message ?? '問題の作成上限数を超えています。';
+      }
+
+      // この userMessage をSnackBarなどでユーザーに表示すると親切です。
+      // (UIの表示はDialogやModelの責務ではないので、呼び出し元に例外を投げるか、
+      // stateとしてエラーメッセージを保持するのが一般的です)
+
+      return null;
+    }
+  }
 } // QueMakeCheckModel クラスの終わり

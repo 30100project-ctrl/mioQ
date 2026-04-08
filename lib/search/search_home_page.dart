@@ -24,6 +24,7 @@ class _SearchHomePageState extends State<SearchHomePage> {
   var announce = '';
   var checkname = '';
   var checkUid;
+  var checkNow = false;
   String? uid;
   String myuid = FirebaseAuth.instance.currentUser!.uid;
   @override
@@ -220,87 +221,15 @@ class _SearchHomePageState extends State<SearchHomePage> {
                                         ),
                                         //ボタン　チェック
                                         Visibility(
-                                          visible: uid != myuid,
-                                          child: ElevatedButton(
-                                            child:Align(
-                                              alignment: Alignment(0, -0.2),
-                                              child: Text(
-                                                textAlign: TextAlign.center,
-                                                model.checkbool == false && model.myCheckNumber! > 5000  ? 'これ以上はチェックできません' :
-                                                model.private == true && model.checkbool == true ? 'checked' :
-                                                model.private == true && model.requestUserBool == null ? 'チェック申請' :
-                                                model.private == true && model.requestUserBool == false ? '申請を解除' :
-                                                model.private == true && model.requestUserBool == true? 'checked' :
-                                                model.checkbool == false ? 'check' : 'checked',
-                                                style: TextStyle(
-                                                  fontFamily: 'Murecho',//カスタムフォント
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ),
-                                            onPressed: model.checkbool == false && model.myCheckNumber! > 5000 ? null : (){
-                                              if(model.checkbool == false){
-                                                if(model.private == true && model.requestUserBool == null){
-                                                  setState(() {
-                                                    model.followNumber = null;
-                                                    model.requestUserBool = false;
-                                                    model.addAllowRequestUser(uid);
-                                                    print('1');
-                                                  });
-                                                }else if(model.private == false){
-                                                  setState(() {
-                                                    model.checkbool = true;
-                                                    model.idList.add(model.uid);
-                                                    model.addcheckuser(id: model.uid);
-                                                    print('2');
-                                                  });
-                                                }else if(model.requestUserBool == false){
-                                                  setState(() {
-                                                    model.deleteBool(model.uid);
-                                                    model.requestUserBool = null;
-                                                    print('3');
-                                                  });
-                                                }
-                                              }else if(model.checkbool == true){
-                                                if(model.private == true){
-                                                  setState(() {
-                                                    model.deleteBool(model.uid);
-                                                    model.idList.remove(model.uid);
-                                                    model.deletecheckuser(id:model.uid);
-                                                    model.requestUserBool = null;
-                                                    model.checkbool = false;
-                                                    model.followNumber = null;
-                                                    print('4');
-                                                  });
-                                                }else{
-                                                  setState(() {
-                                                    model.requestUserBool = null;
-                                                    model.checkbool = false;
-                                                    model.followNumber = null;
-                                                    model.idList.remove(model.uid);
-                                                    model.deletecheckuser(id:model.uid);
-                                                    print('5');
-                                                  });
-                                                }
-                                              }
-                                            },
-                                            style: ElevatedButton.styleFrom(
-                                              fixedSize: Size(
-                                                _width * 0.3,
-                                                _height * 0.04,
-                                              ),
-                                              elevation: 9,
-                                              foregroundColor: model.checkbool == true ?
-                                              Color.fromRGBO(190, 2, 255, 1):
-                                              Colors.white, // 文字色変更
-
-                                              backgroundColor: model.checkbool == true ?
-                                              Colors.white:
-                                              Color.fromRGBO(190, 2, 255, 1), // 背景色変更
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius: BorderRadius.circular(15), // 角丸設定
-                                              ),
+                                          visible: model.checkbool == true,
+                                          child:  Text(
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.left,
+                                            'チェック済み',
+                                            style: TextStyle(
+                                              fontFamily: 'Murecho',//カスタムフォント
+                                              fontWeight: FontWeight.w400,
+                                              fontSize: 15,
                                             ),
                                           ),
                                         ),

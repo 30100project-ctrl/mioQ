@@ -10,12 +10,14 @@ class LoginSendPage extends StatefulWidget {
     required this.name,
     required this.email,
     required this.username,
+    required this.selectedTimeZoneId,
   });
 
   final String password;
   final String name;
   final String email;
   final String username;
+  final String selectedTimeZoneId;
 
   @override
   State<LoginSendPage> createState() => _LoginSendPageState();
@@ -114,6 +116,7 @@ final LoginCheckModel _model = LoginCheckModel();
                         _model.username = widget.username;
                         _model.email = widget.email;
                         _model.password = widget.password;
+                        _model.selectedTimeZoneId = widget.selectedTimeZoneId;
 
                         try {
                           final doc = await FirebaseFirestore.instance.collection('verifiedEmails').doc(widget.email).get();

@@ -236,44 +236,8 @@ class QueSaveCheckModel extends ChangeNotifier{
     },);
 
     count = 0;
-
-    final doc2 = FirebaseFirestore.instance
-        .collection('users').doc(uid);
-    if(openlimit == 'allow'){
-      await doc2.update({
-        'queMassegeType':'que',
-        'queMassege':
-        'ルーム：\n"$roomname"\nにて。\n'
-            'キュー：\n"$title"\nが作成されました。\n \n'
-            'ルームの入室を許可された\n'
-            'プレイヤーのみ回答可能です。\n',
-        'date':nowtime,
-        'accessId':id,
-      },);
-    }else if(openlimit == 'password'){
-      await doc2.update({
-        'queMassegeType':'que',
-        'queMassege':
-        'ルーム：\n"$roomname"\nにて。\n'
-            'キュー：\n"$title"\nが作成されました。\n \n'
-            'ルームの入室を許可された\n'
-            'プレイヤーのみ回答可能です。\n',
-        'date':nowtime,
-        'accessId':id,
-      },);
-    }else if(openlimit == ''){
-      await doc2.update({
-        'massegeType':'que',
-        'massege':
-        'ルーム：\n"$roomname"\nにて。\n'
-            'キュー：\n"$title"\nが作成されました。\n \n',
-        'date':nowtime,
-        'accessId':id,
-        'queMassegeType':'',
-        'queMassege':'',
-      },);
-    }
   }
+
   Future saveque() async {
     final uid = FirebaseAuth.instance.currentUser!.uid;
     final doc = FirebaseFirestore.instance
@@ -399,8 +363,8 @@ class QueSaveCheckModel extends ChangeNotifier{
     }
 
     // キューのタイトルとルーム名がセットされているか確認 (通知メッセージに使われるため)
-    final String notificationTitle = 'ルーム：${this.roomname ?? "未設定"}にて、キュー：${this.title ?? "未設定"}';
-    final String notificationBody = 'が作成されました。'; // 必要に応じて変更
+    final String notificationTitle = 'mioQからの通知';
+    final String notificationBody = '新しいキューが作成されました!'; // 必要に応じて変更
 
     if (this.title == null || this.title!.isEmpty) {
       debugPrint("Warning: Que title is not set. Notification message might be incomplete.");

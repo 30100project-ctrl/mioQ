@@ -2,9 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:qganizer/domain/quecontentinfo.dart';
 
-class QueSaveSubscribeModel extends ChangeNotifier{
+class QueSubscribeModel extends ChangeNotifier{
 
-  QueSaveSubscribeModel({
+  QueSubscribeModel({
     required this.myid,
     required this.roomid,
     required this.queid,

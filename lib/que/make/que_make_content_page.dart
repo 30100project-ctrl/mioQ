@@ -73,6 +73,7 @@ class _QueMakeContentPageState extends State<QueMakeContentPage> {
   Widget build(BuildContext context) {
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
+    var s = starttime?.toDate();
     return ChangeNotifierProvider<QueMakeContentModel>(
       create: (_) => QueMakeContentModel(id: id)..fetchque(),
       child: Scaffold(
@@ -602,6 +603,7 @@ class _QueMakeContentPageState extends State<QueMakeContentPage> {
                                       child: Murecho('次へ', 20)
                                   ),
                                   onPressed: queList.isEmpty ? null :() async {
+                                    print(starttime?.toDate());
                                     if(formKey.currentState!.validate()){
                                      var backupList =  await Navigator.of(context).push(MaterialPageRoute(
                                        settings: RouteSettings(name: '/QueMakeRulePage'),

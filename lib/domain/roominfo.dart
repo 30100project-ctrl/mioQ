@@ -4,7 +4,6 @@ class RoomInfo {
   RoomInfo(
       this.delete,
       this.date,
-      this.type,
       this.id,
       this.roomname,
       this.roomsub,
@@ -18,7 +17,6 @@ class RoomInfo {
   );
   bool? delete;
   Timestamp? date;
-  String? type;
   String? id;
   String? roomname;
   String? roomsub;
