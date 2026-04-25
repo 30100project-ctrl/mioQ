@@ -1,5 +1,6 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -52,6 +53,7 @@ class RankCheckModel extends ChangeNotifier{
   String? name;
   String? id;
   String? rankid;
+  String? rankId; // 生成されたランキングID
   int? total;
   bool isLoading = false;
   bool? rankListExist;
@@ -211,5 +213,37 @@ class RankCheckModel extends ChangeNotifier{
     });
     rankListExist = false;
     notifyListeners();
+  }
+
+  Future<void> makeNewRankingOnServer() async {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+
+    try {
+      // 1. Functions の呼び出し準備
+      final HttpsCallable callable = FirebaseFunctions.instanceFor(region: "asia-northeast1")
+          .httpsCallable('generateRanking');
+
+      // 2. サーバー側へ渡すデータの整形
+      final response = await callable.call({
+        'roomid': roomid,
+        'queList': queList,
+        'rankname': rankname,
+        'rankpassword': rankpassword,
+        'openmode': openmode,
+        'openlimit': openlimit,
+        'plan': plan,
+        'hostUid': uid,
+      });
+
+      // 3. 生成されたランキングIDを保持
+      if (response.data != null && response.data['rankId'] != null) {
+        rankId = response.data['rankId'];
+      }
+
+      notifyListeners();
+    } catch (e) {
+      print("Ranking Generation Error: $e");
+      rethrow; // エラーはUI側でハンドリング
+    }
   }
 }

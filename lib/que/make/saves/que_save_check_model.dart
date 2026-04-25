@@ -100,7 +100,7 @@ class QueSaveCheckModel extends ChangeNotifier{
   }) async {
     await flutterLocalNotificationsPlugin.zonedSchedule(
       id,
-      "キューのテーマ:'$title'",
+      "イベント:'$title'",
       "の回答期限まであと5分です。",
       _convertTime(year, month, day, hour, minutes),
       NotificationDetails(
@@ -323,8 +323,8 @@ class QueSaveCheckModel extends ChangeNotifier{
       await doc2.update({
         'queMassegeType':'que',
         'queMassege':
-        'ルーム：\n"$roomname"\nにて。\n'
-            'キュー：\n"$title"\nが作成されました。\n \n'
+        'ルーム：\n"$roomname"\nにて、\n'
+            'イベント：\n"$title"\nが作成されました。\n \n'
             'ルームの入室を許可された\n'
             'プレイヤーのみ回答可能です。\n',
         'date':nowtime,
@@ -334,8 +334,8 @@ class QueSaveCheckModel extends ChangeNotifier{
       await doc2.update({
         'queMassegeType':'que',
         'queMassege':
-        'ルーム：\n"$roomname"\nにて。\n'
-            'キュー：\n"$title"\nが作成されました。\n \n'
+        'ルーム：\n"$roomname"\nにて、\n'
+            'イベント：\n"$title"\nが作成されました。\n \n'
             'ルームの入室を許可された\n'
             'プレイヤーのみ回答可能です。\n',
         'date':nowtime,
@@ -345,8 +345,8 @@ class QueSaveCheckModel extends ChangeNotifier{
       await doc2.update({
         'massegeType':'que',
         'massege':
-        'ルーム：\n"$roomname"\nにて。\n'
-            'キュー：\n"$title"\nが作成されました。\n \n',
+        'ルーム：\n"$roomname"\nにて、\n'
+            'イベント：\n"$title"\nが作成されました。\n \n',
         'date':nowtime,
         'accessId':id,
         'queMassegeType':'',
@@ -364,7 +364,7 @@ class QueSaveCheckModel extends ChangeNotifier{
 
     // キューのタイトルとルーム名がセットされているか確認 (通知メッセージに使われるため)
     final String notificationTitle = 'mioQからの通知';
-    final String notificationBody = '新しいキューが作成されました!'; // 必要に応じて変更
+    final String notificationBody = '新しいイベントが作成されました!'; // 必要に応じて変更
 
     if (this.title == null || this.title!.isEmpty) {
       debugPrint("Warning: Que title is not set. Notification message might be incomplete.");
@@ -448,7 +448,7 @@ class QueSaveCheckModel extends ChangeNotifier{
     }
 
     // 2. Cloud Function を呼び出して通知を送信
-    final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "us-central1");
+    final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
     try {
       final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsers'); // 作成したCloud Function名
       final HttpsCallableResult result = await callable.call(<String, dynamic>{

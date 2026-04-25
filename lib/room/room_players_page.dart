@@ -185,7 +185,7 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                                                 } else {
                                                   return Container(
                                                     color: Colors.white,
-                                                    child: const Center(child: Text('キューを追加しましょう')),
+                                                    child: const Center(child: Text('イベントを作成しましょう')),
                                                   );
                                                 }
                                               }else if(model.queListNullCheck == true){
@@ -197,7 +197,7 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                                                       Text(
                                                         overflow: TextOverflow.ellipsis,
                                                         textAlign: TextAlign.center,
-                                                        '${'右下のアイコンから\nキューを作成しましょう'}',
+                                                        '${'右下のアイコンから\nイベントを作成しましょう'}',
                                                         style: const TextStyle(
                                                           color: Colors.black38,
                                                           fontFamily: 'Murecho',//カスタムフォント
@@ -262,7 +262,7 @@ class _RoomPlayersPageState extends State<RoomPlayersPage> {
                                             Text(
                                               overflow: TextOverflow.ellipsis,
                                               textAlign: TextAlign.center,
-                                              '${'作成されたキューがありません'}',
+                                              '${'作成されたイベントがありません'}',
                                               style: const TextStyle(
                                                 color: Colors.black38,
                                                 fontFamily: 'Murecho',//カスタムフォント

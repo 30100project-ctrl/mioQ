@@ -1,6 +1,8 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:qganizer/demo/push_model.dart';
+import 'package:qganizer/stock/stock_button_page.dart';
 
 class PushPage extends StatefulWidget {
   const PushPage({super.key});
@@ -20,159 +22,371 @@ class _PushPageState extends State<PushPage> {
     });
   }
 
-  final functions = FirebaseFunctions.instanceFor(region: 'asia-northeast1');
-  Future<void> push(String token) async {
-    try {
-      final HttpsCallable callable = functions.httpsCallable('pushTalk');
-      await callable.call({
-        'title': 'Push通知テスト',
-        'body': '万個万個',
-        'token': tokenText
-      });// 関数を呼び出し、引数を渡す
-    } catch (e) {
-      print('エラー: $e'); // エラーハンドリング
-    }
-  }
 
   @override
-  Widget build(BuildContext context) {
+  final formKey = GlobalKey<FormState>();
+
+  bool? startTimeFree;
+  bool? endTimeFree;
+
+
+  @override
+  Widget build(BuildContext context, ) {
+    double _height = MediaQuery.of(context).size.height;
+    double _width = MediaQuery.of(context).size.width;
     return Scaffold(
-      appBar: AppBar(title: const Text('Push Page')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(tokenText),
-            Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: ElevatedButton(
-                  onPressed: () async {
-                    getToken();
-                    print(tokenText);
-                  },
-                  child: const Text('トークン発行')),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: ElevatedButton(
-                  onPressed: () async {
-                    push(tokenText);
-                  },
-                  child: const Text('通知')),
-            )
-          ],
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        backgroundColor: Color.fromRGBO(190, 2, 255, 1),
+        title: Text(
+          textAlign: TextAlign.center,
+          '通知設定',
+          style: TextStyle(
+            fontFamily: 'Murecho',//カスタムフォント
+            fontWeight: FontWeight.w400,
+            fontSize: 20,
+            color: Colors.white,
+          ),
         ),
+        centerTitle: true,
+      ),
+      body:ChangeNotifierProvider<PushModel>(
+        create: (_) => PushModel()..fetchUser(),
+        child:
+        Consumer<PushModel>(builder: (context,model,child){
+          return Form(
+            key: formKey,
+            child: Stack(
+              children: [
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: <Widget>[
+                    //テキストフィールド　キュー作成直後から回答開始
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: _width * 0.04,
+                        ),
+                        Text(
+                          textAlign: TextAlign.center,
+                          'ルームが作成された時',
+                          style: TextStyle(
+                            fontFamily: 'Murecho',//カスタムフォント
+                            fontWeight: FontWeight.w400,
+                            fontSize: 18,
+                          ),
+                        ),
+                        Expanded(
+                            child: SizedBox()
+                        ),
+                        FittedBox(
+                          fit:BoxFit.fill,
+                          child: IconButton(
+                            alignment: Alignment.topLeft,
+                            padding: EdgeInsets.zero,
+                            onPressed: (){
+                              setState(() {
+                                if(model.roomMakeBool == false){
+                                  model.roomMakeBool = true;
+                                }else{
+                                  model.roomMakeBool = false;
+                                }
+                              });
+                            },
+                            icon:
+                            model.roomMakeBool == false ?
+                            Icon(
+                              Icons.check_box_outline_blank,
+                              color: Colors.black26,
+                              size: 50,
+                            ) :
+                            Icon(
+                              Icons.check_box,
+                              color: Color.fromRGBO(190, 2, 255, 1),
+                              size: 50,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: _height * 0.02,
+                    ),
+                    //テキストフィールド　キュー作成直後から回答開始
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: _width * 0.04,
+                        ),
+                        Text(
+                          textAlign: TextAlign.center,
+                          'ルームへの入室が許可された時',
+                          style: TextStyle(
+                            fontFamily: 'Murecho',//カスタムフォント
+                            fontWeight: FontWeight.w400,
+                            fontSize: 18,
+                          ),
+                        ),
+                        Expanded(
+                            child: SizedBox()
+                        ),
+                        FittedBox(
+                          fit:BoxFit.fill,
+                          child: IconButton(
+                            alignment: Alignment.topLeft,
+                            padding: EdgeInsets.zero,
+                            onPressed: (){
+                              setState(() {
+                                if(model.roomAllowBool == false){
+                                  model.roomAllowBool = true;
+                                }else{
+                                  model.roomAllowBool = false;
+                                }
+                              });
+                            },
+                            icon:
+                            model.roomAllowBool == false ?
+                            Icon(
+                              Icons.check_box_outline_blank,
+                              color: Colors.black26,
+                              size: 50,
+                            ) :
+                            Icon(
+                              Icons.check_box,
+                              color: Color.fromRGBO(190, 2, 255, 1),
+                              size: 50,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: _height * 0.02,
+                    ),
+                    //テキストフィールド　キュー作成直後から回答開始
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: _width * 0.04,
+                        ),
+                        Text(
+                          textAlign: TextAlign.center,
+                          'イベントが発表された時',
+                          style: TextStyle(
+                            fontFamily: 'Murecho',//カスタムフォント
+                            fontWeight: FontWeight.w400,
+                            fontSize: 18,
+                          ),
+                        ),
+                        Expanded(
+                            child: SizedBox()
+                        ),
+                        FittedBox(
+                          fit:BoxFit.fill,
+                          child: IconButton(
+                            alignment: Alignment.topLeft,
+                            padding: EdgeInsets.zero,
+                            onPressed: (){
+                              setState(() {
+                                if(model.queMakeBool == false){
+                                  model.queMakeBool = true;
+                                }else{
+                                  model.queMakeBool = false;
+                                }
+                              });
+                            },
+                            icon:
+                            model.queMakeBool == false ?
+                            Icon(
+                              Icons.check_box_outline_blank,
+                              color: Colors.black26,
+                              size: 50,
+                            ) :
+                            Icon(
+                              Icons.check_box,
+                              color: Color.fromRGBO(190, 2, 255, 1),
+                              size: 50,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: _height * 0.02,
+                    ),
+                    //テキストフィールド　キュー作成直後から回答開始
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: _width * 0.04,
+                        ),
+                        Text(
+                          textAlign: TextAlign.center,
+                          '回答の受付が終了した時',
+                          style: TextStyle(
+                            fontFamily: 'Murecho',//カスタムフォント
+                            fontWeight: FontWeight.w400,
+                            fontSize: 18,
+                          ),
+                        ),
+                        Expanded(
+                            child: SizedBox()
+                        ),
+                        FittedBox(
+                          fit:BoxFit.fill,
+                          child: IconButton(
+                            alignment: Alignment.topLeft,
+                            padding: EdgeInsets.zero,
+                            onPressed: (){
+                              setState(() {
+                                if(model.queFinishBool == false){
+                                  model.queFinishBool = true;
+                                }else{
+                                  model.queFinishBool = false;
+                                }
+                              });
+                            },
+                            icon:
+                            model.queFinishBool == false ?
+                            Icon(
+                              Icons.check_box_outline_blank,
+                              color: Colors.black26,
+                              size: 50,
+                            ) :
+                            Icon(
+                              Icons.check_box,
+                              color: Color.fromRGBO(190, 2, 255, 1),
+                              size: 50,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: _height * 0.02,
+                    ),
+                    //テキストフィールド　キュー作成直後から回答開始
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: _width * 0.04,
+                        ),
+                        Text(
+                          textAlign: TextAlign.center,
+                          '答えが発表された時',
+                          style: TextStyle(
+                            fontFamily: 'Murecho',//カスタムフォント
+                            fontWeight: FontWeight.w400,
+                            fontSize: 18,
+                          ),
+                        ),
+                        Expanded(
+                            child: SizedBox()
+                        ),
+                        FittedBox(
+                          fit:BoxFit.fill,
+                          child: IconButton(
+                            alignment: Alignment.topLeft,
+                            padding: EdgeInsets.zero,
+                            onPressed: (){
+                              setState(() {
+                                if(model.queAnswerBool == false){
+                                  model.queAnswerBool = true;
+                                }else{
+                                  model.queAnswerBool = false;
+                                }
+                              });
+                            },
+                            icon:
+                            model.queAnswerBool == false ?
+                            Icon(
+                              Icons.check_box_outline_blank,
+                              color: Colors.black26,
+                              size: 50,
+                            ) :
+                            Icon(
+                              Icons.check_box,
+                              color: Color.fromRGBO(190, 2, 255, 1),
+                              size: 50,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: _width * 0.02,
+                        ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: _height * 0.02,
+                    )
+                  ],
+                ),
+                SizedBox(
+                  child: Column(
+                    children: [
+                      Expanded(child: SizedBox()),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          ElevatedButton(
+                              child:Align(
+                                  alignment: Alignment(0, -0.2),
+                                  child: Murecho('戻る', 20)
+                              ),
+                              onPressed: () {
+                                Navigator.of(context).pop();
+                              },
+                              style: BlackButtonStyle(_width * 0.45 , _height * 0.07)
+                          ),
+                          SizedBox(
+                            width: _width * 0.02,
+                          ),
+                          ElevatedButton(
+                              child:Align(
+                                  alignment: Alignment(0, -0.2),
+                                  child: Murecho('確認する', 20)
+                              ),
+                              onPressed: () async {
+                                model.startLoading();
+                                try{
+                                  model.makeNewPushNumber();
+                                }finally{
+                                  model.endingLoading();
+                                  Navigator.of(context).pop();
+                                  final snackBar = SnackBar(
+                                    backgroundColor: Color.fromRGBO(190, 2, 255, 1),
+                                    content: Text('通知設定を変更しました。'),
+                                  );
+                                  ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                                }
+                              },
+                              style: MainColorButtonStyle(_width * 0.45, _height * 0.07)
+                          ),
+                        ],
+                      ),
+                      SizedBox(
+                        height: _height * 0.05,
+                      )
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
       ),
     );
   }
 }
-
-// const functions = require('firebase-functions');
-// const admin = require('firebase-admin');
-//
-// // Create and Deploy Your First Cloud Functions
-// // https://firebase.google.com/docs/functions/write-firebase-functions
-// admin.initializeApp();
-//
-// exports.deleteUser = functions
-//     .region("us-central1")
-// .firestore.document("deleteData/{docId}")
-// .onCreate(async (snap, context) => {
-// const deleteDocument = snap.data();
-// const uid = deleteDocument.uid;
-//
-// // Authenticationのユーザーを削除する
-// await admin.auth().deleteUser(uid);
-// });
-//
-// exports.answerLimit = functions
-//     .region('asia-northeast1')
-// .firestore.document("users/{docId}/hostRoom/{docId}")
-// .onCall(async (data, _response) => {
-// const title = data.title;  // dataに格納されている引数を受け取る
-// const body = data.body;
-// const token = data.token;
-//
-// const message = {
-//   notification: {
-//     title: title,
-//     body: body
-//   },
-//   data: {
-//     title: title,
-//     body: body
-//   },
-//   android: {
-//     notification: {
-//       sound: 'default',
-//       click_action: 'FLUTTER_NOTIFICATION_CLICK',
-//     },
-//   },
-//   apns: {
-//     payload: {
-//       aps: {
-//         badge: 1,
-//         sound: 'default'
-//       },
-//     },
-//   },
-//   token: token
-// };
-// pushToDevice(token, message);
-// });
-//
-// exports.pushTalk = functions.region('asia-northeast1').https
-//     .onCall(async (data, _response) => {
-// const title = data.title;  // dataに格納されている引数を受け取る
-// const body = data.body;
-// const token = data.token;
-//
-// const message = {
-//   notification: {
-//     title: title,
-//     body: body
-//   },
-//   data: {
-//     title: title,
-//     body: body
-//   },
-//   android: {
-//     notification: {
-//       sound: 'default',
-//       click_action: 'FLUTTER_NOTIFICATION_CLICK',
-//     },
-//   },
-//   apns: {
-//     payload: {
-//       aps: {
-//         badge: 1,
-//         sound: 'default'
-//       },
-//     },
-//   },
-//   token: token
-// };
-// pushToDevice(token, message);
-// });
-//
-//
-//
-// function pushToDevice(token, payload) {
-//
-//   admin.messaging().send(payload)
-//       .then(_pushResponse => {
-//   return {
-//   text: token
-//   };
-//   })
-//       .catch(error => {
-//   throw new functions.https.HttpsError('unknown', error.message, error);
-//   });
-// }
-// // // Create and Deploy Your First Cloud Functions
-// // // https://firebase.google.com/docs/functions/write-firebase-functions
-// //
-// // exports.helloWorld = functions.https.onRequest((request, response) => {
-// //   functions.logger.info("Hello logs!", {structuredData: true});
-// //   response.send("Hello from Firebase!");
-// // });

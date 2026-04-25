@@ -47,7 +47,7 @@ class MyAllowModel extends ChangeNotifier{
   bool? allowListNullCheck;
   bool? checkUserBool;
 
-  final functions = FirebaseFunctions.instanceFor(region: "us-central1");
+  final functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
 
   void startLoading(){
     isLoading = true;

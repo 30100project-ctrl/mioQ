@@ -222,7 +222,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                                                     return Container(
                                                       color: Colors.white,
                                                       child: Center(
-                                                        child: Text('キューを追加しましょう'),
+                                                        child: Text('イベントを追加しましょう'),
                                                       ),
                                                     );
                                                   }

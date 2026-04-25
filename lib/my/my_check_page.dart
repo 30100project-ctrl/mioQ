@@ -81,7 +81,7 @@ class _MyCheckPageState extends State<MyCheckPage> {
                                             return Container(
                                               color: Colors.white,
                                               child: Center(
-                                                child: Text('キューを追加しましょう'),
+                                                child: Text('イベントを追加しましょう'),
                                               ),
                                             );
                                           }

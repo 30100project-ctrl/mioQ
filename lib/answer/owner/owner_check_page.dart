@@ -110,7 +110,7 @@ class _OwnerCheckPageState extends State<OwnerCheckPage> {
                         child: Consumer<OwnerCheckModel>(builder: (context, model, child){
                           final List<VoteInfo>? voteinfo = model.voteinfo;
                           if (voteinfo == null || voteinfo.isEmpty){
-                            return Text('キューを追加しましょう');
+                            return Text('クイズを追加しましょう');
                           }
                           final List<Widget>widgets = voteinfo
                               .map(
@@ -457,7 +457,7 @@ class _OwnerCheckPageState extends State<OwnerCheckPage> {
                             sub: widget.sub,);
                       });
                 },
-                child: Murecho('キューを削除する', 20),
+                child: Murecho('イベントを削除する', 20),
                 style: BlueButtonStyle
                   (
                     _width * 0.90, _height  * 0.07),

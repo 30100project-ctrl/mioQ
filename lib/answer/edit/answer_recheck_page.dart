@@ -72,7 +72,7 @@ class _AnswerRecheckPageState extends State<AnswerRecheckPage> {
                             Align(
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                'キュータイトル:',
+                                'イベント:',
                                 style: TextStyle(
                                   fontFamily: 'Murecho',//カスタムフォント
                                   fontWeight: FontWeight.w400,
@@ -129,7 +129,7 @@ class _AnswerRecheckPageState extends State<AnswerRecheckPage> {
                                             Align(
                                               alignment: Alignment.centerLeft,
                                               child: Text(
-                                                'キュー:',
+                                                'クイズ:',
                                                 style: TextStyle(
                                                   fontFamily: 'Murecho',//カスタムフォント
                                                   fontWeight: FontWeight.w400,

@@ -84,7 +84,7 @@ class _QueSaveCheckPageState extends State<QueSaveCheckPage> {
                       width: double.infinity,
                       child: Text(
                         textAlign: TextAlign.left,
-                        'キューネーム',
+                        'イベント',
                         style: TextStyle(
                           fontFamily: 'Murecho',//カスタムフォント
                           fontWeight: FontWeight.w400,

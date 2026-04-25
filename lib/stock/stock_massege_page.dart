@@ -637,8 +637,8 @@ class QueRankMassege extends StatelessWidget{
                   alignment: Alignment.center,
                   child: Text(
                     textAlign: TextAlign.left,
-                        'キュー名：\n卵クラブひよこくらぶこっこクラブ太鼓叩く思考グラフ六個うばう '
-                        '\n\nへにて、キューランキングが発表されました。',
+                        'イベント：\n卵クラブひよこくらぶこっこクラブ太鼓叩く思考グラフ六個うばう '
+                        '\n\nへにて、イベントランキングが発表されました。',
                     style: TextStyle(
                       fontFamily: 'Murecho',//カスタムフォント
                       fontWeight: FontWeight.w400,

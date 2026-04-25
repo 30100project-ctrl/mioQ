@@ -82,7 +82,7 @@ class PlayerHomeModel extends ChangeNotifier{
   List infoList = [];
   List followInfoList = [];
   bool? deleteAcount;
-  final functions = FirebaseFunctions.instanceFor(region: "us-central1");
+  final functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
 
   bool _isDisposed = false;
   StreamSubscription? _allowMemberSubscription;

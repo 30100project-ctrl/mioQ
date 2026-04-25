@@ -87,7 +87,7 @@ class _RoomOwnerAllowPageState extends State<RoomOwnerAllowPage> {
                               return Container(
                                 color: Colors.white,
                                 child: Center(
-                                  child: Text('キューを追加しましょう'),
+                                  child: Text('イベントを作成しましょう'),
                                 ),
                               );
                             }

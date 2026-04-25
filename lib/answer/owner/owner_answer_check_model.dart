@@ -47,6 +47,7 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
   int? pushCount;
   int? peopleCount;
   var guessList;
+  String? timezone;
 
   var toRemove = [];
   int? queLimit;
@@ -340,21 +341,33 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
     notifyListeners();
   }
 
-  Future deletePushNotification(time) async{
+  Future deletePushNotification(time) async {
+    // 1. deletePushNotificationコレクションに新しいドキュメントを作成
     final doc = FirebaseFirestore.instance
         .collection('users').doc(myid)
         .collection('hostRoom').doc(roomid)
-        .collection('que')
-        .doc(queid).collection('deletePushNotification')
+        .collection('que').doc(queid)
+        .collection('deletePushNotification')
         .doc();
-      await doc.set({
-        'date':  time,
-        'delete': false,
-      },
-        SetOptions(merge: true),
-      );
-      this.pushNotificationId = doc.id;
-}
+
+    await doc.set({
+      'date': time,
+      'delete': false,
+    }, SetOptions(merge: true));
+
+    // 2. 生成されたIDをモデルの変数に保持
+    this.pushNotificationId = doc.id;
+
+    // ★重要: 生成されたIDをイベント本体(queドキュメント)の pushNotificationId フィールドに保存
+    // これをしないと、後からキャンセルする時にどのドキュメントを消せばいいか分からなくなります
+    await FirebaseFirestore.instance
+        .collection('users').doc(myid)
+        .collection('hostRoom').doc(roomid)
+        .collection('que').doc(queid)
+        .update({
+      'pushNotificationId': doc.id,
+    });
+  }
 
 
   Future checkFinhand(myid,roomid,queid,time) async{
@@ -393,163 +406,72 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
     }
   }
 
-  Future makemessage(myid,roomid) async {
+  String? _formatTimestamp(Timestamp? ts) {
+    if (ts == null) return null;
+    final location = tz.getLocation(this.timezone ?? "Asia/Tokyo");
+    return tz.TZDateTime.from(ts.toDate(), location).toIso8601String();
+  }
 
-    if (makeMessageIsLoading) {
-      debugPrint("Notification process (makemessage) is already in progress.");
-      return;
-    }
+
+  Future makemessage(String myid, String roomid) async {
+    if (makeMessageIsLoading) return;
     makeMessageIsLoading = true;
     _safeNotifyListeners();
 
-
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-    final doc2 = FirebaseFirestore.instance
-        .collection('users').doc(uid);
-    if(openlimit == 'allow'){
-      await doc2.update({
-        'queMassegeType':'que',
-        'queMassege':
-        'ルーム：\n"$roomname"\nで、、\n'
-            'キュー：\n"$title"\nの答えが発表されました。\n',
-        'date':nowtime,
-        'accessId':roomid,
-      });
-    }else if(openlimit == 'password'){
-      await doc2.update({
-        'queMassegeType':'que',
-        'queMassege':
-        'ルーム：\n"$roomname"\nで、\n'
-            'キュー：\n"$title"\nの答えが発表されました。\n',
-        'date':nowtime,
-        'accessId':roomid,
-      },);
-    }else if(openlimit == ''){
-      await doc2.update({
-        'massegeType':'que',
-        'massege':
-        'ルーム：\n"$roomname"\nで、\n'
-            'キュー：\n"$title"\nの答えが発表されました。\n \n',
-        'date':nowtime,
-        'accessId':roomid,
-        'queMassegeType':'',
-        'queMassege':'',
-      },);
-    }// 引数は不要、クラスメンバーの id (ルームID) と queid を使用する想定
-
-    final String? currentUserId = FirebaseAuth.instance.currentUser?.uid;
-    if (currentUserId == null) {
-      debugPrint("Error: Current user is not logged in.");
-      makeMessageIsLoading = false;
-      _safeNotifyListeners();
-      return;
-    }
-
-    // キューのタイトルとルーム名がセットされているか確認 (通知メッセージに使われるため)
-    final String notificationTitle = 'mioQからの通知';
-    final String notificationBody = 'キューの答えが発表されました!'; // 必要に応じて変更
-
-    if (this.title == null || this.title!.isEmpty) {
-      debugPrint("Warning: Que title is not set. Notification message might be incomplete.");
-      // 必要に応じて、ここで処理を中断するか、デフォルトのタイトルを設定する
-    }
-    if (this.roomname == null || this.roomname!.isEmpty) {
-      debugPrint("Warning: Room name is not set. Notification message might be incomplete.");
-      // 必要に応じて、ここで処理を中断するか、デフォルトのルーム名を設定する
-    }
-
-    // 1. チェックしてくれているユーザーのIDをFirestoreから取得し、allCheckerUserIds に格納
-    List<String> allCheckerUserIds = [];
-    List<String> deleteUserIds = [];
-
     try {
-        final QuerySnapshot<Map<String, dynamic>> checkerDocSnapshot =
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(currentUserId)
-            .collection('hostRoom')
-            .doc(roomid)
-            .collection('que')
-            .doc(queid)// 自分のID
-            .collection('answeredUsers') // フォロワー(チェックしてくれている人)のIDが格納されているコレクション// ドキュメント命名規則に従う
-            .get();
+      final uid = FirebaseAuth.instance.currentUser!.uid;
+      final doc2 = FirebaseFirestore.instance.collection('users').doc(uid);
 
-        List<AllowList>? allowlist = checkerDocSnapshot.docs.map((DocumentSnapshot document) {
-          Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
-          final Map<String, dynamic> makeroom = data['makeanswer'];
-          final String id = makeroom['id'];
-          allCheckerUserIds.add(id);
-          return AllowList(
-            id,);
-        }).toList();
-        this.allowList = allowlist;
-
-      allCheckerUserIds = allCheckerUserIds.toSet().toList(); // 重複を除外
-        allCheckerUserIds.remove(currentUserId);
-
-      debugPrint("Fetched all checker user IDs: ${allCheckerUserIds.length} users -> $allCheckerUserIds");
-
-    } catch (e) {
-      debugPrint("Error fetching checker user IDs: $e");
-      makeMessageIsLoading = false;
-      notifyListeners();
-      return;
-    }
-
-    for (String id in allCheckerUserIds){
-      final snapshots =
-      await FirebaseFirestore.instance.collection('users').doc(id).get();
-      final data = snapshots.data();
-      final pushNumber = data?['pushNumber'];
-      print('Id is $id,pushNumber is $pushNumber');
-      if(queAnswerBoolList.contains(pushNumber) == false){
-        deleteUserIds.add(id);
-        print('You could remove $id!');
+      // 自分のステータス更新処理（既存のまま）
+      if (openlimit == 'allow' || openlimit == 'password') {
+        await doc2.update({
+          'queMassegeType': 'que',
+          'queMassege': 'ルーム：\n"$roomname"\nで、\nイベント：\n"$title"\nの答えが発表されました。\n',
+          'date': nowtime,
+          'accessId': roomid,
+        });
+      } else if (openlimit == '') {
+        await doc2.update({
+          'massegeType': 'que',
+          'massege': 'ルーム：\n"$roomname"\nで、\nイベント：\n"$title"\nの答えが発表されました。\n \n',
+          'date': nowtime,
+          'accessId': roomid,
+          'queMassegeType': '',
+          'queMassege': '',
+        });
       }
-    }
 
-    allCheckerUserIds.removeWhere((id) => deleteUserIds.contains(id));
+      // ★ サーバー（Functions）に送るためにデータをクリーンなMap形式に変換
+      final List<Map<String, dynamic>> serializableGuessList = [];
+      if (guessList != null) {
+        for (var item in guessList) {
+          serializableGuessList.add({
+            'id': item['id'],
+            'guess': item['guess'],
+          });
+        }
+      }
 
-    if (allCheckerUserIds.isEmpty) {
-      debugPrint("No checker users found. No notifications will be sent.");
-      makeMessageIsLoading = false;
-      _safeNotifyListeners();
-      return;
-    }
+      // 3. Cloud Function呼び出し
+      final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsersVerAnswer');
 
-    // 2. Cloud Function を呼び出して通知を送信
-    try {
-      print(allCheckerUserIds);
-      final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsers'); // 作成したCloud Function名
-      final HttpsCallableResult result = await callable.call(<String, dynamic>{
-        'targetUserIds': allCheckerUserIds, // 通知対象のユーザーIDのリスト
-        'title': notificationTitle,
-        'body': notificationBody,
-        // 必要に応じて、ルームIDやキューIDなどの追加情報を渡す
-        // 'roomId': this.id,
-        // 'queId': this.queid,
+      await callable.call(<String, dynamic>{
+        'hostUid': myid,
+        'roomid': roomid,
+        'queid': queid,
+        'title': 'mioQからの通知',
+        'body': 'クイズの正解が発表されました!',
+        'scheduledTime': _formatTimestamp(this.time),
+        'guessList': serializableGuessList, // ★ 採点のために追加
       });
 
-      debugPrint('Cloud Function result: ${result.data}');
-      // result.data には Cloud Function から返された情報 (例: { success: true, successCount: X, failureCount: Y }) が入る
-
-      if (result.data?['success'] == true) {
-        debugPrint('Notifications sent successfully via Cloud Function. Success count: ${result.data?['successCount']}, Failure count: ${result.data?['failureCount']}');
-      } else {
-        debugPrint('Cloud Function reported an issue or no notifications sent: ${result.data?['message']}');
-      }
-
+      debugPrint("Answer grading and notification requested to server.");
     } catch (e) {
-      debugPrint("Error calling Cloud Function 'sendNotificationToUsers': $e");
-      if (e is FirebaseFunctionsException) {
-        debugPrint("FirebaseFunctionsException details: Code: ${e.code}, Message: ${e.message}, Details: ${e.details}");
-      }
+      debugPrint("Error in makemessage: $e");
     } finally {
       makeMessageIsLoading = false;
       _safeNotifyListeners();
-      debugPrint("makemessage process finished.");
     }
-
   }
 
   Future delayedPushNotification(s) async{
@@ -565,7 +487,7 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
           }else{
             await deleteCheck(myid, roomid, queid);
             if(deleteCheckBool == false){
-                await makemessage(myid,roomid);
+                await makemessage(myid!,roomid!);
                 timesetCancelBool = false;
             }
           }
@@ -614,7 +536,7 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
     }
   }
 
-  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "us-central1");
+  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
 
   Future judgeAnswer(lists)async {
 
@@ -685,7 +607,7 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
   }
 
   Future sumPoint(guessid,point)async{
-    
+
     DocumentReference<Map<String, dynamic>> totalDoc = FirebaseFirestore.instance
         .collection('users').doc(myid)
         .collection('hostRoom').doc(roomid)
@@ -703,36 +625,37 @@ class OwnerAnswerCheckModel extends ChangeNotifier{
     list.clear();
   }
 
-  Future timesetCancel(myid,roomid,queid) async {
+  Future timesetCancel(myid, roomid, queid) async {
     final doc = FirebaseFirestore.instance
         .collection('users').doc(myid)
         .collection('hostRoom').doc(roomid)
         .collection('que').doc(queid);
 
+    // 1. イベント本体の終了フラグ等をクリア
     await doc.update({
-      'cancel':true,
+      'cancel': true,
       'fin': FieldValue.delete(),
       'timeset': FieldValue.delete(),
-    },);
+    });
 
-
-    final DocumentSnapshot<Map<String, dynamic>> doc2 =
-    await FirebaseFirestore.instance.collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid)
-        .get();
-
+    // 2. 最新の情報を取得してIDを確定させる
+    final DocumentSnapshot<Map<String, dynamic>> doc2 = await doc.get();
     final data = doc2.data();
-    this.pushNotificationId = data?['pushNotificationId'];
+    final String? pId = data?['pushNotificationId'];
 
-    final doc3 = FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que')
-        .doc(queid).collection('deletePushNotification')
-        .doc(pushNotificationId);
-    await doc3.update({
+    // IDが取得できない場合は通知予約自体がないので終了
+    if (pId == null || pId.isEmpty) {
+      print("No pushNotificationId found. Skipping deletePushNotification update.");
+      return;
+    }
+
+    this.pushNotificationId = pId;
+
+    // 3. キャンセル用ドキュメントを更新
+    // ★ updateではなくset(merge: true)を使うことで「Not Found」エラーを回避します
+    final doc3 = doc.collection('deletePushNotification').doc(pId);
+    await doc3.set({
       'delete': true,
-    },);
+    }, SetOptions(merge: true));
   }
 }

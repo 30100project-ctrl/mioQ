@@ -567,7 +567,7 @@ class _RankMakeRulePageState extends State<RankMakeRulePage> {
                                                   playerPoint: '${model.playerPoint}',
                                                   playerRank: '${model.playerRank}',
                                                   plan: widget.rankplan == 'qrank' ?
-                                                  'キューランキング' : 'ルームランキング',
+                                                  'イベントランキング' : 'ルームランキング',
                                                 ),
                                           )
                                       );

@@ -37,7 +37,7 @@ class _RankMakeQuePageState extends State<RankMakeQuePage> {
           automaticallyImplyLeading: false,
           title: Text(
             textAlign: TextAlign.center,
-            '計算に含めるキューの選択',
+            '計算に含めるイベントの選択',
             style: TextStyle(
               fontFamily: 'Murecho',//カスタムフォント
               fontWeight: FontWeight.w400,
@@ -70,8 +70,8 @@ class _RankMakeQuePageState extends State<RankMakeQuePage> {
                                   alignment: Alignment.center,
                                   child: Text(
                                       textAlign: TextAlign.center,
-                                      'ランキングを作成可能なキューが\nありません。'
-                                          '\nFinのキューがある場合、\n答えが発表されているかを'
+                                      'ランキングを作成可能なイベントが\nありません。'
+                                          '\nFinのイベントがある場合、\n正解が発表されているかを'
                                           '\n確認してください。'));
                             }
                             return ListTile(

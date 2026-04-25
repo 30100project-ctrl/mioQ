@@ -99,7 +99,7 @@ class _AnswerOwnerCheckPageState extends State<AnswerOwnerCheckPage> {
                               Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
-                                  'キュータイトル:',
+                                  'イベント:',
                                   style: TextStyle(
                                     fontFamily: 'Murecho',//カスタムフォント
                                     fontWeight: FontWeight.w400,

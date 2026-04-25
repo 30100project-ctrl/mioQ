@@ -417,7 +417,7 @@ class _AnswerOwnerRecheckPageState extends State<AnswerOwnerRecheckPage> {
                           const Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              'キュータイトル:',
+                              'イベント:',
                               style: TextStyle(
                                 fontFamily: 'Murecho',
                                 fontWeight: FontWeight.w400,
@@ -469,7 +469,7 @@ class _AnswerOwnerRecheckPageState extends State<AnswerOwnerRecheckPage> {
                                         const Align(
                                           alignment: Alignment.centerLeft,
                                           child: Text(
-                                            'キュー:',
+                                            'クイズ:',
                                             style: TextStyle(
                                               fontFamily: 'Murecho',
                                               fontWeight: FontWeight.w400,

@@ -10,7 +10,7 @@ class AnswerMakeNewCheckModel extends ChangeNotifier {
 
   // ★★★★★【最終・完全修正】★★★★★
   // 重複していたインスタンスを削除し、モデルの先頭で一度だけ宣言する
-  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "us-central1");
+  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
   bool isLoading = false;
 
   void startLoading() {

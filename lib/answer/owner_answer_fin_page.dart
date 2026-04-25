@@ -93,7 +93,7 @@ class _OwnerAnswerFinPageState extends State<OwnerAnswerFinPage> {
                                   alignment: Alignment.centerLeft,
                                   child: Text(
                                     textAlign: TextAlign.left,
-                                    'キュータイトル:',
+                                    'イベント:',
                                     style: TextStyle(
                                       fontFamily: 'Murecho',//カスタムフォント
                                       fontWeight: FontWeight.w400,

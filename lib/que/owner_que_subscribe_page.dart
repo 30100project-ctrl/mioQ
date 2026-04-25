@@ -134,7 +134,7 @@ class _OwnerQueSubscribePageState extends State<OwnerQueSubscribePage> {
                                   Align(
                                     alignment: Alignment.centerLeft,
                                     child: Text(
-                                      'キュータイトル:',
+                                      'イベント:',
                                       style: TextStyle(
                                         fontFamily: 'Murecho',//カスタムフォント
                                         fontWeight: FontWeight.w400,

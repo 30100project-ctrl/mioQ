@@ -265,7 +265,7 @@ class AnswerRecheckModel extends ChangeNotifier{
     });
   }
 
-  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "us-central1");
+  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
   Future<void> finalTimeGudge1(Timestamp timeLimit) async {
     startLoading(); // ローディングを開始
 

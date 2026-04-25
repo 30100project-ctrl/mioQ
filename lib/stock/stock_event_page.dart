@@ -1730,7 +1730,7 @@ class RoomChoiceEvent extends StatelessWidget {
                                       child: Container(
                                         child: Text(
                                           textAlign: TextAlign.left,
-                                          '作成できるキュー数',
+                                          '作成できるクイズ数',
                                           style: TextStyle(
                                             fontFamily: 'Murecho',//カスタムフォント
                                             fontWeight: FontWeight.w400,
@@ -7201,7 +7201,7 @@ class _RankTitleDialogState extends State<RankTitleDialog> {
                                     playerPoint: '',
                                     playerRank: '',
                                     plan: widget.rankplan == 'qrank' ?
-                                    'キューランキング' : 'ルームランキング', roomname: widget.roomname,
+                                    'イベントランキング' : 'ルームランキング', roomname: widget.roomname,
                                   ),
                                   withNavBar: false,
                                 );
@@ -7615,19 +7615,25 @@ class AccountDeleteDialog extends StatelessWidget{
                                   onTap: () async {
                                     model.startLoading();
                                     try{
-                                      model.deleteAccount(username!);
-                                    }finally{
-                                      model.endingLoading();
+                                      // ★必ず await を付けて削除完了を待つ
+                                      await model.deleteAccount(username!);
+
+                                      // 削除が完了してから遷移する
                                       Navigator.pushAndRemoveUntil(
                                           context,
-                                          new MaterialPageRoute(
-                                              builder: (context) => new LoginAlreadyPage()),
+                                          MaterialPageRoute(
+                                              builder: (context) => LoginAlreadyPage()),
                                               (_) => false);
+
                                       final snackBar = SnackBar(
                                         backgroundColor: Color.fromRGBO(131, 6, 255, 1),
                                         content: Text('アカウントを削除しました'),
                                       );
                                       ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                                    } catch (e) {
+                                      // エラーハンドリングが必要な場合はここで行う
+                                    } finally {
+                                      model.endingLoading();
                                     }
                                   },
                                 ),
@@ -7945,10 +7951,10 @@ class _QueRemoveDialogState extends State<QueRemoveDialog> {
                     children: [
                       Text(
                         textAlign: TextAlign.left,
-                        'キューのテーマ：\n"${widget.title}"\nに関連する全てのデータが\n削除されます。'
+                        'イベント：\n"${widget.title}"\nに関連する全てのデータが\n削除されます。'
                             '\nまたリミットプランの場合、\n作成可能な問題数が\n元に戻ることはありません。'
                             '\n'
-                            '\nキューを削除しますか?',
+                            '\nイベントを削除しますか?',
                         style: TextStyle(
                           fontFamily: 'Murecho',//カスタムフォント
                           fontWeight: FontWeight.w400,
@@ -8001,7 +8007,7 @@ class _QueRemoveDialogState extends State<QueRemoveDialog> {
                                 model.endingLoading();
                                 final snackBar = SnackBar(
                                   backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                  content: Text('キューのテーマ：\n${widget.title}\nを削除しました'),
+                                  content: Text('イベント：\n${widget.title}\nを削除しました'),
                                 );
                                 ScaffoldMessenger.of(context).showSnackBar(snackBar);
                               }
@@ -8068,10 +8074,10 @@ class _QueSaveRemoveDialogState extends State<QueSaveRemoveDialog> {
                     children: [
                       Text(
                         textAlign: TextAlign.left,
-                        '保存されているキュー名：\n"${widget.title}"\nに関連する全てのデータが\n削除されます。'
+                        '保存されているイベント：\n"${widget.title}"\nに関連する全てのデータが\n削除されます。'
                             '\nまたリミットプランの場合、\n作成可能な問題数が\n元に戻ることはありません。'
                             '\n'
-                            '\nキューを削除しますか?',
+                            '\nイベントを削除しますか?',
                         style: TextStyle(
                           fontFamily: 'Murecho',//カスタムフォント
                           fontWeight: FontWeight.w400,
@@ -8124,7 +8130,7 @@ class _QueSaveRemoveDialogState extends State<QueSaveRemoveDialog> {
                                 model.endingLoading();
                                 final snackBar = SnackBar(
                                   backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                  content: Text('保存されているキュー名：\n${widget.title}\nを削除しました'),
+                                  content: Text('保存されているイベント：\n${widget.title}\nを削除しました'),
                                 );
                                 ScaffoldMessenger.of(context).showSnackBar(snackBar);
                               }
@@ -8193,7 +8199,7 @@ class _QueFinhandDialogState extends State<QueFinhandDialog> {
                     children: [
                       Text(
                         textAlign: TextAlign.left,
-                        'キュー：\n"${widget.title}"\nの回答受付を終了します。'
+                        'イベント：\n"${widget.title}"\nの回答期間を終了します。'
                             '\n'
                             '\nよろしいですか？',
                         style: TextStyle(
@@ -8251,7 +8257,7 @@ class _QueFinhandDialogState extends State<QueFinhandDialog> {
                                 model.finishBool = false;
                                 final snackBar = SnackBar(
                                   backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                  content: Text('キュー：\n${widget.title}\nの回答受付を\n終了しました。'),
+                                  content: Text('イベント：\n${widget.title}\nの回答期間を\n終了しました。'),
                                 );
                                 ScaffoldMessenger.of(context).showSnackBar(snackBar);
                               }
@@ -8320,8 +8326,8 @@ class _QueTimesetCancelDialogState extends State<QueTimesetCancelDialog> {
                     children: [
                       Text(
                         textAlign: TextAlign.left,
-                        'キュー名：\n"${widget.title}"\nの答えの発表を\n中止します。'
-                            '\n答えは再度入力可能です。'
+                        'イベント：\n"${widget.title}"\nの正解発表を\n中止します。'
+                            '\n正解は再度入力可能です。'
                         '\n'
                             '\nよろしいですか？',
                         style: TextStyle(
@@ -8379,7 +8385,7 @@ class _QueTimesetCancelDialogState extends State<QueTimesetCancelDialog> {
                                 model.endingLoading();
                                 final snackBar = SnackBar(
                                   backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                  content: Text('キュー名：\n${widget.title}\nの答えの発表を\n中止しました。'),
+                                  content: Text('イベント：\n${widget.title}\nの正解発表を\n中止しました。'),
                                 );
                                 ScaffoldMessenger.of(context).showSnackBar(snackBar);
                               }
@@ -8733,8 +8739,9 @@ class RoomSaveDialog extends StatelessWidget{
 }
 
 //キューメイクダイアログ
-class QueMakeDialog extends StatefulWidget{
-  QueMakeDialog({super.key,
+class QueMakeDialog extends StatefulWidget {
+  QueMakeDialog({
+    super.key,
     required this.startTimeFree,
     required this.endTimeFree,
     required this.pushId,
@@ -8747,7 +8754,7 @@ class QueMakeDialog extends StatefulWidget{
     required this.queList,
     required this.starttime,
     required this.endtime,
-    });
+  });
   bool? startTimeFree;
   bool? endTimeFree;
   int pushId;
@@ -8766,7 +8773,6 @@ class QueMakeDialog extends StatefulWidget{
 }
 
 class _QueMakeDialogState extends State<QueMakeDialog> {
-
   var tokenText = '';
   final fcm = FirebaseMessaging.instance;
   Future getToken() async {
@@ -8780,262 +8786,121 @@ class _QueMakeDialogState extends State<QueMakeDialog> {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<QueMakeCheckModel>(
       create: (_) => QueMakeCheckModel(id: widget.id, openlimit: widget.openlimit),
-      child: Consumer<QueMakeCheckModel>(
-          builder: (context, model, child) {
-          return Stack(
-            children: [
-              AlertDialog(
-                title: Text(
-                  textAlign: TextAlign.center,
-                  '一度設定した  \n問題は編集できません。\n'
-                      '削除は可能です。',
-                  style: TextStyle(
-                    fontFamily: 'Murecho',//カスタムフォント
-                    fontWeight: FontWeight.w400,
-                    fontSize: 20,
-                  ),
-                ),
-                content: Consumer<QueMakeCheckModel>(
-                  builder: (context, model, child) {
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          textAlign: TextAlign.left,
-                          'キューを作成しますか？',
-                          style: TextStyle(
-                            fontFamily: 'Murecho',//カスタムフォント
-                            fontWeight: FontWeight.w400,
-                            fontSize: 20,
-                          ),
-                        ),
-                        SizedBox(
-                          height: 50,
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 20,
-                            ),
-                            GestureDetector(
-                              child: Text(
-                                textAlign: TextAlign.left,
-                                'いいえ',
-                                style: TextStyle(
-                                  fontFamily: 'Murecho',//カスタムフォント
-                                  fontWeight: FontWeight.w400,
-                                  fontSize: 25,
-                                ),
-                              ),
-                              onTap: () {
-                                Navigator.pop(context);
-                              },
-                            ),
-                            Expanded(
-                              child: SizedBox(
-                              ),
-                            ),
-                            GestureDetector(
-                              child: Text(
-                                textAlign: TextAlign.left,
-                                'はい',
-                                style: TextStyle(
-                                  fontFamily: 'Murecho',//カスタムフォント
-                                  fontWeight: FontWeight.w400,
-                                  fontSize: 25,
-                                ),
-                              ),
-                              // onTap: () async {
-                              //   model.startLoading();
-                              //   try {
-                              //     // 1. モデルにWidgetから受け取ったデータをセット
-                              //     model.icon = widget.icon;
-                              //     model.roomname = widget.roomname;
-                              //     model.title = widget.title;
-                              //     model.sub = widget.sub;
-                              //     model.queList = widget.queList;
-                              //     model.starttime = widget.starttime;
-                              //     model.endtime = widget.endtime;
-                              //     // このfetchUserはmakequeの前にあるので、そのまま残します
-                              //     await model.fetchUser();
-                              //
-                              //     // 2. ★★★ ここでmakequeをcreateQueByFunctionに差し替える ★★★
-                              //     final String? newQueId = await model.createQueByFunction();
-                              //
-                              //     // 3. 成功した場合のみ後続処理を実行
-                              //     if (newQueId != null) {
-                              //       // 成功したので、後続の通知処理などを実行
-                              //       if (widget.startTimeFree == false) {
-                              //         await model.deletePushNotification();
-                              //         Duration age = widget.starttime.toDate().difference(DateTime.now());
-                              //         // ageが負でないことを確認
-                              //         if (!age.isNegative) {
-                              //           Future.delayed(age, () async {
-                              //             await model.checkFinhand(DateTime.now());
-                              //             if(model.deleteCheckBool == false){
-                              //               if(model.timesetCancelBool == true){
-                              //                 model.timesetCancelBool = false;
-                              //               }else{
-                              //                 await model.deleteCheck();
-                              //                 if(model.deleteCheckBool == false){
-                              //                   if(widget.openlimit == ''){
-                              //                     await model.makemessage();
-                              //                   }else{
-                              //                     await model.makeAllowmessage(widget.id);
-                              //                   }
-                              //                   model.timesetCancelBool = false;
-                              //                 }
-                              //               }
-                              //             }
-                              //           });
-                              //         }
-                              //       } else if (widget.startTimeFree == true) {
-                              //         if (widget.openlimit == '') {
-                              //           await model.makemessage();
-                              //         } else {
-                              //           await model.makeAllowmessage(widget.id);
-                              //         }
-                              //       }
-                              //     } else {
-                              //       // createQueByFunctionがnullを返した場合（失敗した場合）
-                              //       // 必要であれば、ここでユーザーにエラーを通知する
-                              //       print("キューの作成に失敗し、後続処理はキャンセルされました。");
-                              //     }
-                              //   } finally {
-                              //     model.endingLoading();
-                              //     // contextが有効な場合のみ画面遷移・SnackBar表示を行う
-                              //     if(mounted) {
-                              //       Navigator.pop(context);
-                              //       Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                              //       final snackBar = SnackBar(
-                              //         backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
-                              //         content: Text('キュー：\n${widget.title}\nを作成しました'),
-                              //       );
-                              //       ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                              //     }
-                              //   }
-                              // },
-                              onTap: () async {
-                                model.startLoading();
-                                try {
-                                  // 1. モデルにWidgetから受け取ったデータをセット
-                                  model.icon = widget.icon;
-                                  model.roomname = widget.roomname;
-                                  model.title = widget.title;
-                                  model.sub = widget.sub;
-                                  model.queList = widget.queList;
-                                  model.starttime = widget.starttime;
-                                  model.endtime = widget.endtime;
-                                  // このfetchUserはmakequeの前にあるので、そのまま残します
-                                  await model.fetchUser();
-
-                                  // 2. ★★★ ここでmakequeをcreateQueByFunctionに差し替える ★★★
-                                  final String? newQueId = await model.createQueByFunction();
-
-                                  // 3. 成功した場合のみ後続処理を実行
-                                  if (newQueId != null) {
-                                    // 成功したので、後続の通知処理などを実行
-                                    if (widget.startTimeFree == false) {
-                                      await model.deletePushNotification();
-                                      Duration age = widget.starttime.toDate().difference(DateTime.now());
-                                      // ageが負でないことを確認
-                                      if (!age.isNegative) {
-                                        Future.delayed(age, () async {
-                                          await model.checkFinhand(DateTime.now());
-                                          if(model.deleteCheckBool == false){
-                                            if(model.timesetCancelBool == true){
-                                              model.timesetCancelBool = false;
-                                            }else{
-                                              await model.deleteCheck();
-                                              if(model.deleteCheckBool == false){
-                                                if(widget.openlimit == ''){
-                                                  await model.makemessage();
-                                                }else{
-                                                  await model.makeAllowmessage(widget.id);
-                                                }
-                                                model.timesetCancelBool = false;
-                                              }
-                                            }
-                                          }
-                                        });
-                                      }
-                                    } else if (widget.startTimeFree == true) {
-                                      if (widget.openlimit == '') {
-                                        await model.makemessage();
-                                      } else {
-                                        await model.makeAllowmessage(widget.id);
-                                      }
-                                    }
-
-                                    // ★追加部分：endTimeFreeがfalseの場合の終了通知ロジック
-                                    if (widget.endTimeFree == false && widget.endtime != null) {
-                                      Duration ageEnd = widget.endtime!.toDate().difference(DateTime.now());
-                                      if (!ageEnd.isNegative) {
-                                        Future.delayed(ageEnd, () async {
-                                          await model.checkFinhand(DateTime.now());
-                                          if(model.deleteCheckBool == false){
-                                            if(model.timesetCancelBool == true){
-                                              model.timesetCancelBool = false;
-                                            }else{
-                                              await model.deleteCheck();
-                                              if(model.deleteCheckBool == false){
-                                                if(widget.openlimit == ''){
-                                                  // 終了通知として呼び出し
-                                                  await model.makemessage(isEndTime: true);
-                                                }else{
-                                                  // 許可制ルームの場合は現状開始通知のみ（必要であればここに追加）
-                                                  await model.makeAllowmessage(widget.id);
-                                                }
-                                                model.timesetCancelBool = false;
-                                              }
-                                            }
-                                          }
-                                        });
-                                      }
-                                    }
-                                  } else {
-                                    // createQueByFunctionがnullを返した場合（失敗した場合）
-                                    // 必要であれば、ここでユーザーにエラーを通知する
-                                    print("キューの作成に失敗し、後続処理はキャンセルされました。");
-                                  }
-                                } finally {
-                                  model.endingLoading();
-                                  // contextが有効な場合のみ画面遷移・SnackBar表示を行う
-                                  if(mounted) {
-                                    Navigator.pop(context);
-                                    Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                                    final snackBar = SnackBar(
-                                      backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
-                                      content: Text('キュー：\n${widget.title}\nを作成しました'),
-                                    );
-                                    ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                                  }
-                                }
-                              },
-                            ),
-                            SizedBox(
-                              width: 20,
-                            ),
-                          ],
-                        ),
-                      ],
-                    );
-                  }
+      child: Consumer<QueMakeCheckModel>(builder: (context, model, child) {
+        return Stack(
+          children: [
+            AlertDialog(
+              title: const Text(
+                textAlign: TextAlign.center,
+                '一度設定した  \nクイズは編集できません。\n削除は可能です。',
+                style: TextStyle(
+                  fontFamily: 'Murecho',
+                  fontWeight: FontWeight.w400,
+                  fontSize: 20,
                 ),
               ),
-              if(model.isLoading)
-                Container(
-                  color: Colors.black38,
-                  child: Center(
-                    child: CircularProgressIndicator(),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    textAlign: TextAlign.left,
+                    'イベントを作成しますか？',
+                    style: TextStyle(
+                      fontFamily: 'Murecho',
+                      fontWeight: FontWeight.w400,
+                      fontSize: 20,
+                    ),
                   ),
-                ),
-            ],
-          );
-        }
-      ),
+                  const SizedBox(height: 50),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(width: 20),
+                      GestureDetector(
+                        child: const Text(
+                          'いいえ',
+                          style: TextStyle(
+                            fontFamily: 'Murecho',
+                            fontWeight: FontWeight.w400,
+                            fontSize: 25,
+                          ),
+                        ),
+                        onTap: () => Navigator.pop(context),
+                      ),
+                      const Expanded(child: SizedBox()),
+                      GestureDetector(
+                        child: const Text(
+                          'はい',
+                          style: TextStyle(
+                            fontFamily: 'Murecho',
+                            fontWeight: FontWeight.w400,
+                            fontSize: 25,
+                          ),
+                        ),
+                        onTap: () async {
+                          if (model.isLoading) return; // 連打防止
+                          model.startLoading();
+
+                          try {
+                            // 1. モデルにデータをセット
+                            model.icon = widget.icon;
+                            model.roomname = widget.roomname;
+                            model.title = widget.title;
+                            model.sub = widget.sub;
+                            model.queList = widget.queList;
+                            model.starttime = widget.starttime;
+                            model.endtime = widget.endtime;
+                            model.starttimefree = widget.startTimeFree; // ここでフラグを渡す
+
+                            await model.fetchUser();
+
+                            // 2. サーバー側でキューを作成
+                            final String? newQueId = await model.createQueByFunction();
+
+                            // 3. 成功した場合のみ通知を「1回だけ」依頼
+                            if (newQueId != null) {
+                              if (widget.openlimit == '') {
+                                // 公開ルーム：開始と終了をまとめて予約
+                                await model.makemessage();
+                              } else {
+                                // 許可制ルーム：許可メンバーに通知
+                                await model.makeAllowmessage(widget.id);
+                              }
+                            } else {
+                              debugPrint("イベントの作成に失敗しました。");
+                            }
+                          } catch (e) {
+                            debugPrint("Error creating que: $e");
+                          } finally {
+                            model.endingLoading();
+                            if (mounted) {
+                              Navigator.pop(context);
+                              Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
+                                  content: Text('イベント：\n${widget.title}\nを作成しました'),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 20),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (model.isLoading)
+              Container(
+                color: Colors.black38,
+                child: const Center(child: CircularProgressIndicator()),
+              ),
+          ],
+        );
+      }),
     );
   }
 }
@@ -9082,7 +8947,7 @@ class QueSaveMakeDialog extends StatelessWidget{
               AlertDialog(
                 title: Text(
                   textAlign: TextAlign.center,
-                  '一度設定した  \n問題は編集できません。\n'
+                  '一度設定した  \nクイズは編集できません。\n'
                       '削除は可能です。',
                   style: TextStyle(
                     fontFamily: 'Murecho',//カスタムフォント
@@ -9097,7 +8962,7 @@ class QueSaveMakeDialog extends StatelessWidget{
                         children: [
                           Text(
                             textAlign: TextAlign.left,
-                            'キューを作成しますか？',
+                            'クイズを作成しますか？',
                             style: TextStyle(
                               fontFamily: 'Murecho',//カスタムフォント
                               fontWeight: FontWeight.w400,
@@ -9153,49 +9018,23 @@ class QueSaveMakeDialog extends StatelessWidget{
                                     model.queList = queList;
                                     model.starttime = starttime;
                                     model.endtime = endtime;
+
                                     await model.fetchUser();
 
-                                    // ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
-                                    // ★★★ この一行だけを、本当にこの一行だけを変更します ★★★
-                                    // ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
-                                    // 変更前: await model.makeque();
-                                    // 変更後:
+                                    // 2. サーバー側でキューを作成
                                     final String? newQueId = await model.createQueByFunction();
 
-                                    // 呼び出しが成功した（nullでない）場合のみ後続処理を実行
+                                    // 3. 成功した場合のみ通知を「1回だけ」依頼
                                     if (newQueId != null) {
-                                      // ---【変更なし】あなたの元のコードのまま ---
-                                      if(startTimeFree == false){
-                                        await model.deletePushNotification();
-                                        Duration age = starttime.toDate().difference(DateTime.now());
-                                        Future.delayed(age,() async {
-                                          await model.checkFinhand(DateTime.now());
-                                          if(model.deleteCheckBool == false){
-                                            if(model.timesetCancelBool == true){
-                                              model.timesetCancelBool = false;
-                                            }else{
-                                              await model.deleteCheck();
-                                              if(model.deleteCheckBool == false){
-                                                if(openlimit == ''){
-                                                  await model.makemessage();
-                                                }else{
-                                                  await model.makeAllowmessage(roomid);
-                                                }
-                                                model.timesetCancelBool = false;
-                                              }
-                                            }
-                                          }
-                                        });
-                                      }else if(startTimeFree == true){
-                                        if(openlimit == ''){
-                                          await model.makemessage();
-                                        }else{
-                                          await model.makeAllowmessage(roomid);
-                                        }
+                                      if (openlimit == '') {
+                                        // 公開ルーム：開始と終了をまとめて予約
+                                        await model.makemessage();
+                                      } else {
+                                        // 許可制ルーム：許可メンバーに通知
+                                        await model.makeAllowmessage(roomid);
                                       }
                                     } else {
-                                      // Cloud Functionの呼び出しに失敗した場合
-                                      debugPrint("キューの作成に失敗しました。Cloud Functionの呼び出しでエラーが発生しました。");
+                                      debugPrint("イベントの作成に失敗しました。");
                                     }
                                   }finally{
                                     // ---【変更なし】あなたの元のコードのまま ---
@@ -9204,7 +9043,7 @@ class QueSaveMakeDialog extends StatelessWidget{
                                     Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
                                     final snackBar = SnackBar(
                                       backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                      content: Text('キュー：\n$title\nを作成しました'),
+                                      content: Text('イベント：\n$title\nを作成しました'),
                                     );
                                     ScaffoldMessenger.of(context).showSnackBar(snackBar);
                                   }
@@ -9275,7 +9114,7 @@ class QueSaveDialog extends StatelessWidget{
               AlertDialog(
                 title: Text(
                   textAlign: TextAlign.center,
-                  'このキューはまだ\n公開されません。 \n「保存したキューから作成」\nから選ぶと\n再び編集できます。',
+                  'このイベントはまだ\n公開されません。 \n「保存したイベントから作成」\nから選ぶと\n再び編集可能です。',
                   style: TextStyle(
                     fontFamily: 'Murecho',//カスタムフォント
                     fontWeight: FontWeight.w400,
@@ -9287,7 +9126,7 @@ class QueSaveDialog extends StatelessWidget{
                   children: [
                     Text(
                       textAlign: TextAlign.left,
-                      'キューを保存しますか？',
+                      'イベントを保存しますか？',
                       style: TextStyle(
                         fontFamily: 'Murecho',//カスタムフォント
                         fontWeight: FontWeight.w400,
@@ -9351,7 +9190,7 @@ class QueSaveDialog extends StatelessWidget{
                               model.endingLoading();
                               final snackBar = SnackBar(
                                 backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                content: Text('キュー：\n"$title"\nを保存しました'),
+                                content: Text('イベント：\n"$title"\nを保存しました'),
                               );
                               ScaffoldMessenger.of(context).showSnackBar(snackBar);
                             }
@@ -9450,7 +9289,7 @@ class _QueMakeSelectDialogState extends State<QueMakeSelectDialog> {
                         GestureDetector(
                           child: Text(
                             textAlign: TextAlign.center,
-                            '保存したキューから作成',
+                            '保存したイベントから作成',
                             style: TextStyle(
                               fontFamily: 'Murecho',//カスタムフォント
                               fontWeight: FontWeight.w300,
@@ -9519,8 +9358,8 @@ class _QueAnswerDialogState extends State<QueAnswerDialog> {
               AlertDialog(
                 title: Text(
                   textAlign: TextAlign.center,
-                  '回答は回答期限まで\n'
-                      '編集できます。',
+                  '回答期間中は\n'
+                      '編集可能です。',
                   style: TextStyle(
                     fontFamily: 'Murecho',//カスタムフォント
                     fontWeight: FontWeight.w400,
@@ -9532,8 +9371,8 @@ class _QueAnswerDialogState extends State<QueAnswerDialog> {
                   children: [
                     Text(
                       textAlign: TextAlign.left,
-                      'キュー:\n'
-                          '"${widget.title}"\nを回答しますか？',
+                      'イベント:\n'
+                          '"${widget.title}"\nに回答しますか？',
                       style: TextStyle(
                         fontFamily: 'Murecho',//カスタムフォント
                         fontWeight: FontWeight.w400,
@@ -9719,7 +9558,7 @@ class _QueAnswerDialogState extends State<QueAnswerDialog> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                    content: Text('キュー：「${widget.title}」を回答しました'),
+                                    content: Text('イベント：「${widget.title}」に回答しました'),
                                   )
                               );
                             }
@@ -9785,8 +9624,8 @@ class _OwnerQueAnswerDialogState extends State<OwnerQueAnswerDialog> {
                 AlertDialog(
                   title: Text(
                     textAlign: TextAlign.center,
-                    '回答は回答期限まで\n'
-                        '編集できます。',
+                    '回答期間中は\n'
+                        '編集可能です。',
                     style: TextStyle(
                       fontFamily: 'Murecho',//カスタムフォント
                       fontWeight: FontWeight.w400,
@@ -9798,8 +9637,8 @@ class _OwnerQueAnswerDialogState extends State<OwnerQueAnswerDialog> {
                     children: [
                       Text(
                         textAlign: TextAlign.left,
-                        'キュー:\n'
-                            '"${widget.title}"\nを回答しますか？',
+                        'イベント:\n'
+                            '"${widget.title}"\nに回答しますか？',
                         style: TextStyle(
                           fontFamily: 'Murecho',//カスタムフォント
                           fontWeight: FontWeight.w400,
@@ -9867,7 +9706,7 @@ class _OwnerQueAnswerDialogState extends State<OwnerQueAnswerDialog> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                      content: Text('キュー：「${widget.title}」を回答しました'),
+                                      content: Text('イベント：「${widget.title}」に回答しました'),
                                     )
                                 );
                               }
@@ -9953,7 +9792,7 @@ class FinhandDialog extends StatelessWidget{
             return AlertDialog(
               title: Text(
                 textAlign: TextAlign.center,
-                '申し訳ありません。\nキューナーが回答受付を\n終了したか\n回答期限をすぎたため、\n強制終了します。',
+                '申し訳ありません。\n回答期間が終わったため、\n強制終了します。',
                 style: TextStyle(
                   fontFamily: 'Murecho',//カスタムフォント
                   fontWeight: FontWeight.w400,
@@ -10044,7 +9883,7 @@ class OwnerFinhandDialog extends StatelessWidget{
             return AlertDialog(
               title: Text(
                 textAlign: TextAlign.center,
-                '申し訳ありません。\nキューナーが回答受付を\n終了したか\n回答期限をすぎたため、\n強制終了します。',
+                '申し訳ありません。\n回答期間が終わったため、\n強制終了します。',
                 style: TextStyle(
                   fontFamily: 'Murecho',//カスタムフォント
                   fontWeight: FontWeight.w400,
@@ -10091,7 +9930,7 @@ class DeleteDialog extends StatelessWidget{
             return AlertDialog(
               title: Text(
                 textAlign: TextAlign.center,
-                '申し訳ありません。\nキューナーがキューを削除したため、\n強制終了します。',
+                '申し訳ありません。\nイベントが削除されたため、\n強制終了します。',
                 style: TextStyle(
                   fontFamily: 'Murecho',//カスタムフォント
                   fontWeight: FontWeight.w400,
@@ -10137,7 +9976,7 @@ class DeleteOwnerDialog extends StatelessWidget{
             return AlertDialog(
               title: Text(
                 textAlign: TextAlign.center,
-                '申し訳ありません。\nキューナーがキューを削除したため、\n強制終了します。',
+                '申し訳ありません。\nイベントが削除されたため、\n強制終了します。',
                 style: TextStyle(
                   fontFamily: 'Murecho',//カスタムフォント
                   fontWeight: FontWeight.w400,
@@ -10223,7 +10062,7 @@ class RankMakeDialog extends StatelessWidget{
                     textAlign: TextAlign.center,
                     'ランキングは、\n'
                         'ルームの上部に表示され、\n'
-                        'キューナーであるあなたのみが\n'
+                        'あなたのみが\n'
                         '確認できます。\n'
                         '以前に作成したランキング\n'
                         'がある場合、それは削除され、\n'
@@ -10286,18 +10125,21 @@ class RankMakeDialog extends StatelessWidget{
                                       fontSize: 25,
                                     ),
                                   ),
-                                  onTap: ()async{
+                                  onTap: () async {
                                     model.startLoading();
-                                    try{
-                                      await model.makeNewRank();
-                                      await model.makeRankInfo();
-                                      await model.makeSuminfo();
+                                    try {
+                                      // サーバーサイド集計を一回呼ぶだけ
+                                      await model.makeNewRankingOnServer();
+
+                                      // 成功したらポップ
                                       Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                                    }finally{
+                                    } catch (e) {
+                                      // 必要に応じてエラー通知
+                                    } finally {
                                       model.endingLoading();
                                       final snackBar = SnackBar(
                                         backgroundColor: Color.fromRGBO(190, 2, 255, 1),
-                                        content: Text('ランキング；\n${model.rankname}\nを発表しました'),
+                                        content: Text('ランキング：\n${model.rankname}\nを発表しました'),
                                       );
                                       ScaffoldMessenger.of(context).showSnackBar(snackBar);
                                     }
@@ -10361,155 +10203,188 @@ class OwnerAnswerDialog extends StatelessWidget{
     final s = time?.toDate();
     return ChangeNotifierProvider<OwnerAnswerCheckModel>(
       create: (_) => OwnerAnswerCheckModel(
-        title: title,
-        openlimit: openlimit,
+          title: title,
+          openlimit: openlimit,
           roomname: roomname,
           myid: myid!,
           queid: queid!,
           roomid: roomid!,
-      guessList: list,myname: myname),
+          guessList: list,myname: myname),
       child: Consumer<OwnerAnswerCheckModel>(
           builder: (context, model, child) {
-          return Stack(
-            children: [
-              AlertDialog(
-                title: Text(
-                  textAlign: TextAlign.center,
-                  timeset == false ?
-                  'キュー:\n"$title"\nの正解を発表します。\n'
-                      '後から正解を編集することは\nできません。' :
-                  '${s?.year}/${s?.month}/${s?.day}　${s?.hour}:${s?.minute}\nにキュー:\n"$title"\n'
-                      'の正解を発表します。'
-                      '\n発表の中止は\n「結果を確認」から\n'
-                      '行えます。\n'
-                      '発表前にアプリを\n'
-                      'アンインストールした場合、\n'
-                      '時間指定の通知は送信\n'
-                      'できなくなります。',
-                  style: TextStyle(
-                    fontFamily: 'Murecho',//カスタムフォント
-                    fontWeight: FontWeight.w400,
-                    fontSize: 20,
+            return Stack(
+              children: [
+                AlertDialog(
+                  title: Text(
+                    textAlign: TextAlign.center,
+                    timeset == false ?
+                    'イベント:\n"$title"\nの正解を発表します。\n'
+                        '後から正解を編集することは\nできません。' :
+                    '${s?.year}/${s?.month}/${s?.day}　${s?.hour}:${s?.minute}\nにイベント:\n"$title"\n'
+                        'の正解を発表します。'
+                        '\n発表の中止は\n「結果を確認」から\n'
+                        '行えます。\n'
+                        '発表前にアプリを\n'
+                        'アンインストールした場合、\n'
+                        '時間指定の通知は送信\n'
+                        'できなくなります。',
+                    style: TextStyle(
+                      fontFamily: 'Murecho',//カスタムフォント
+                      fontWeight: FontWeight.w400,
+                      fontSize: 20,
+                    ),
                   ),
-                ),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      textAlign: TextAlign.left,
-                      now == true ?
-                      '発表しますか?' :
-                      timeset == true ?
-                      '時間を指定しますか?' :
-                      '',
-                      style: TextStyle(
-                        fontFamily: 'Murecho',//カスタムフォント
-                        fontWeight: FontWeight.w400,
-                        fontSize: 20,
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        textAlign: TextAlign.left,
+                        now == true ?
+                        '発表しますか?' :
+                        timeset == true ?
+                        '時間を指定しますか?' :
+                        '',
+                        style: TextStyle(
+                          fontFamily: 'Murecho',//カスタムフォント
+                          fontWeight: FontWeight.w400,
+                          fontSize: 20,
+                        ),
                       ),
-                    ),
-                    SizedBox(
-                      height: 50,
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 20,
-                        ),
-                        GestureDetector(
-                          child: Text(
-                            textAlign: TextAlign.left,
-                            'いいえ',
-                            style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
-                              fontWeight: FontWeight.w400,
-                              fontSize: 25,
+                      SizedBox(
+                        height: 50,
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 20,
+                          ),
+                          GestureDetector(
+                            child: Text(
+                              textAlign: TextAlign.left,
+                              'いいえ',
+                              style: TextStyle(
+                                fontFamily: 'Murecho',//カスタムフォント
+                                fontWeight: FontWeight.w400,
+                                fontSize: 25,
+                              ),
+                            ),
+                            onTap: () {
+                              Navigator.pop(context);
+                            },
+                          ),
+                          Expanded(
+                            child: SizedBox(
                             ),
                           ),
-                          onTap: () {
-                            Navigator.pop(context);
-                          },
-                        ),
-                        Expanded(
-                          child: SizedBox(
-                          ),
-                        ),
-                        GestureDetector(
-                          child: Text(
-                            textAlign: TextAlign.left,
-                            'はい',
-                            style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
-                              fontWeight: FontWeight.w400,
-                              fontSize: 25,
+                          GestureDetector(
+                            child: Text(
+                              textAlign: TextAlign.left,
+                              'はい',
+                              style: TextStyle(
+                                fontFamily: 'Murecho',//カスタムフォント
+                                fontWeight: FontWeight.w400,
+                                fontSize: 25,
+                              ),
                             ),
-                          ),
-                          onTap: ()  async{
-                            model.startLoading();
-                            try{
-                              model.pushBool = true;
-                              model.now = now;
-                              model.timeest = timeset;
-                              model.cancel = cancel;
-                              await model.deleteCheck(myid, roomid, queid);
-                                if(timeset == true){
-                                  model.time = time;
-                                  await model.fetchpush(s);
-                                  if(model.alreadyBool == false){
-                                    await model.deletePushNotification(time);
-                                    print('make new deletePushNotification');
-                                  }
-                                  await model.makeanswer(true);
-                                  await model.clearList();
-                                  await model.delayedPushNotification(s);
-                                }else if(timeset == false){
-                                  await model.checkFinhand(myid, roomid, queid,DateTime.now());
-                                  print(model.deleteCheckBool);
-                                  if(model.deleteCheckBool == false){
-                                    await model.makeanswer(false);
-                                    await model.clearList();
-                                    await model.makemessage(myid,roomid);
-                                  }
+                            onTap: () async {
+                              if (model.isLoading) return; // 連打防止
+                              model.startLoading();
+                              try {
+                                // ★ここでエラー回避のためにListを純粋なMapの形式に変換します
+                                final List<Map<String, dynamic>> serializableList = [];
+                                for (var item in list) {
+                                  serializableList.add({
+                                    'id': item['id'],
+                                    'guess': item['guess'],
+                                  });
                                 }
-                            }catch(e){
-                              print(e);
-                              final snackBar = SnackBar(
-                                backgroundColor: Colors.red,
-                                content: Text(e.toString()),
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                            }finally{
-                              model.endingLoading();
-                              model.pushBool = true;
-                              Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                              final snackBar = SnackBar(
-                                backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                content: Text('キューのテーマ：\n"$title"\nの答えを作成しました'),
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                            }
-                          },
-                        ),
-                        SizedBox(
-                          width: 20,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if(model.isLoading)
-                Container(
-                  color: Colors.black38,
-                  child: Center(
-                    child: CircularProgressIndicator(),
+                                model.guessList = serializableList;
+
+                                model.pushBool = true;
+                                model.now = now;
+                                model.timeest = timeset;
+                                model.cancel = cancel;
+
+                                // 1. まずイベントが削除されていないか確認
+                                await model.deleteCheck(myid, roomid, queid);
+
+                                // deleteCheckBool が false（削除されていない）場合のみ続行
+                                if (model.deleteCheckBool == false) {
+
+                                  if (timeset == true) {
+                                    // --- 時間指定発表の場合 ---
+                                    model.time = time;
+                                    await model.fetchpush(s);
+
+                                    if (model.alreadyBool == false) {
+                                      await model.deletePushNotification(time);
+                                      print('make new deletePushNotification');
+                                    }
+                                    await model.clearList();
+
+                                    // ★重要: サーバー側での予約通知へ切り替え
+                                    // これ1回で、指定時間にサーバーから通知が飛びます。delayed関数は不要。
+                                    await model.makemessage(myid!, roomid!);
+
+                                  } else if (timeset == false) {
+                                    // --- 即時発表の場合 ---
+                                    // 二重発表を防ぐためのチェック
+                                    await model.checkFinhand(myid, roomid, queid, DateTime.now());
+
+                                    if (model.deleteCheckBool == false) {
+                                      await model.clearList();
+
+                                      // 即時通知（timeがnullなので即時送信される）
+                                      await model.makemessage(myid!, roomid!);
+                                    }
+                                  }
+                                } else {
+                                  // イベントが削除されていた場合などの処理（必要に応じて）
+                                  print("Event was already deleted.");
+                                }
+
+                              } catch (e) {
+                                print(e);
+                                final snackBar = SnackBar(
+                                  backgroundColor: Colors.red,
+                                  content: Text(e.toString()),
+                                );
+                                ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                              } finally {
+                                model.endingLoading();
+                                model.pushBool = true;
+                                // mountedチェックを入れて安全に遷移
+                                if (context.mounted) {
+                                  Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
+                                  final snackBar = SnackBar(
+                                    backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
+                                    content: Text('イベント：\n"$title"\nの答えを作成しました'),
+                                  );
+                                  ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                                }
+                              }
+                            },
+                          ),
+                          SizedBox(
+                            width: 20,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-            ],
-          );
-        }
+                if(model.isLoading)
+                  Container(
+                    color: Colors.black38,
+                    child: Center(
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
+              ],
+            );
+          }
       ),
     );
   }

@@ -77,7 +77,7 @@ class SearchHomeModel extends ChangeNotifier{
   bool _isDisposed = false;
 
   // ★ 3. Cloud Functionsのインスタンスを準備 ★
-  final functions = FirebaseFunctions.instanceFor(region: "us-central1");
+  final functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
   bool checkUid = false;
 
   @override

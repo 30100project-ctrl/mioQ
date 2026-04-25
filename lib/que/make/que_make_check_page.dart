@@ -89,7 +89,7 @@ class _QueMakeCheckPageState extends State<QueMakeCheckPage> {
                           width: double.infinity,
                           child: Text(
                             textAlign: TextAlign.left,
-                            'キュータイトル:',
+                            'イベント:',
                             style: TextStyle(
                               fontFamily: 'Murecho',//カスタムフォント
                               fontWeight: FontWeight.w400,
@@ -163,7 +163,7 @@ class _QueMakeCheckPageState extends State<QueMakeCheckPage> {
                       ElevatedButton(
                           child:Align(
                               alignment: Alignment(0, -0.2),
-                              child: Murecho('問題一覧', 20)
+                              child: Murecho('クイズ一覧', 20)
                           ),
                           onPressed: () async {
                             var backupList2 = await pushScreen<dynamic>(

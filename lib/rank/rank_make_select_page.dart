@@ -105,7 +105,7 @@ class _RankMakeSelectPageState extends State<RankMakeSelectPage> {
                                         child: Text(
                                           textAlign: TextAlign.left,
                                           'このルームの中で出題されている全ての'
-                                              'キューの得点をもとに、ランキング表を作成します。',
+                                              'クイズの得点をもとに、ランキング表を作成します。',
                                           style: TextStyle(
                                             fontFamily: 'Murecho',//カスタムフォント
                                             fontWeight: FontWeight.w400,
@@ -214,7 +214,7 @@ class _RankMakeSelectPageState extends State<RankMakeSelectPage> {
                                       alignment: Alignment.topCenter,
                                       child: Text(
                                         textAlign: TextAlign.left,
-                                        'キューランキングの発表',
+                                        'イベントランキングの発表',
                                         style: TextStyle(
                                           fontFamily: 'Murecho',//カスタムフォント
                                           fontWeight: FontWeight.w500,
@@ -240,7 +240,7 @@ class _RankMakeSelectPageState extends State<RankMakeSelectPage> {
                                       child: Container(
                                         child: Text(
                                           textAlign: TextAlign.left,
-                                          '単一、もしくは複数のキューを選択し、それらの得点をもとに'
+                                          '複数のイベントを選択し、それらの得点を合計し'
                                               '、ランキングを作成します。',
                                           style: TextStyle(
                                             fontFamily: 'Murecho',//カスタムフォント

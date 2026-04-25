@@ -73,7 +73,7 @@ class RoomOwnerLrecheckModel extends ChangeNotifier{
 
     try {
       // 'updateRoom'関数を呼び出す
-      await FirebaseFunctions.instanceFor(region: "us-central1")
+      await FirebaseFunctions.instanceFor(region: "asia-northeast1")
           .httpsCallable('updateRoom')
           .call(data);
 

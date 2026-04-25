@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:persistent_bottom_nav_bar_v2/persistent_bottom_nav_bar_v2.dart';
 import 'package:provider/provider.dart';
+import 'package:qganizer/demo/push_page.dart';
 import 'package:qganizer/lock_bat_page.dart';
 import 'package:qganizer/login/login_already_page.dart';
 import 'package:qganizer/setting_model.dart';
@@ -56,11 +57,11 @@ class _SettingPageState extends State<SettingPage> {
                     onPressed:  () async {
                       await pushScreen<dynamic>(
                         context,
-                        screen: LockBarPage(pushId: widget.pushId,),
+                        screen: PushPage(),
                         withNavBar: false,
                       );
                     },
-                    child: Murecho('アカウント情報', 30),
+                    child: Murecho('通知設定', 30),
                     style: MainColorReverseButtonStyle(
                         _width * 0.95 , _height * 0.07 ),
                   ),

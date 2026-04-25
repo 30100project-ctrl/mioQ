@@ -82,7 +82,7 @@ class _QueMakeContentPageState extends State<QueMakeContentPage> {
           backgroundColor: Color.fromRGBO(36, 7, 255, 1),
           title: Text(
             textAlign: TextAlign.center,
-            'キューを作成',
+            'イベントを作成',
             style: TextStyle(
               fontFamily: 'Murecho',//カスタムフォント
               fontWeight: FontWeight.w400,
@@ -111,7 +111,7 @@ class _QueMakeContentPageState extends State<QueMakeContentPage> {
                                 alignment: Alignment.centerLeft,
                                 child: Text(
                                   textAlign: TextAlign.right,
-                                  'キュータイトル(必須)',
+                                  'イベント(必須)',
                                   style: TextStyle(
                                     fontFamily: 'Murecho',//カスタムフォント
                                     fontWeight: FontWeight.w400,
@@ -137,7 +137,7 @@ class _QueMakeContentPageState extends State<QueMakeContentPage> {
                               maxLength: 100,
                               validator: (text){
                                 if(text == null || text.isEmpty){
-                                  return 'タイトルを入力してください'; // エラーメッセージとして表示される
+                                  return 'イベント名を入力してください'; // エラーメッセージとして表示される
                                 }
                                 if(text.length > 100){
                                   return '上限を超えています';
@@ -244,7 +244,7 @@ class _QueMakeContentPageState extends State<QueMakeContentPage> {
                                       alignment: Alignment.centerLeft,
                                       child: Text(
                                         textAlign: TextAlign.right,
-                                        '作成できるキューの数',
+                                        '作成できるクイズの数',
                                         style: TextStyle(
                                           fontFamily: 'Murecho',//カスタムフォント
                                           fontWeight: FontWeight.w400,
@@ -281,7 +281,7 @@ class _QueMakeContentPageState extends State<QueMakeContentPage> {
                               padding: const EdgeInsets.all(8.0),
                               child: Text(
                                 textAlign: TextAlign.center,
-                                '問題がありません\n追加すると次へ進めます',
+                                'クイズがありません\n追加すると次へ進めます',
                                 style: TextStyle(
                                   fontFamily: 'Murecho',//カスタムフォント
                                   fontWeight: FontWeight.w400,
@@ -556,7 +556,7 @@ class _QueMakeContentPageState extends State<QueMakeContentPage> {
                           ElevatedButton(
                               child:Align(
                                   alignment: Alignment(0, -0.2),
-                                  child: Murecho('問題を追加', 20)
+                                  child: Murecho('クイズを追加', 20)
                               ),
                               onPressed: queLimit != 0 && (queCount! - queList.length) == 0 ? null :() async {
                                 final Map<String , dynamic>? added = await Navigator.push(

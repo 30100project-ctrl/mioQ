@@ -79,7 +79,7 @@ class _RoomMakeLimitBuyPageState extends State<RoomMakeLimitBuyPage> {
                           child: Container(
                             width: double.infinity,
                             child: Text(
-                              '作成可能なキュー数',
+                              '作成可能なクイズ数',
                               style: TextStyle(
                                 fontFamily: 'Murecho',//カスタムフォント
                                 fontWeight: FontWeight.w400,
@@ -95,7 +95,7 @@ class _RoomMakeLimitBuyPageState extends State<RoomMakeLimitBuyPage> {
                             ),
                             //テキスト　問題数
                             Text(
-                              'キュー数',
+                              'クイズ数',
                               style: TextStyle(
                                 fontFamily: 'Murecho',//カスタムフォント
                                 fontWeight: FontWeight.w400,
@@ -161,7 +161,7 @@ class _RoomMakeLimitBuyPageState extends State<RoomMakeLimitBuyPage> {
                             width: double.infinity,
                             child: Text(
                               textAlign: TextAlign.left,
-                              '１つのキューに回答可能な人数',
+                              '１つのイベントに回答可能な人数',
                               style: TextStyle(
                                 fontFamily: 'Murecho',//カスタムフォント
                                 fontWeight: FontWeight.w400,
@@ -243,7 +243,7 @@ class _RoomMakeLimitBuyPageState extends State<RoomMakeLimitBuyPage> {
                             Padding(
                               padding: const EdgeInsets.all(8.0),
                               child: Text(
-                                'キュー数×人数（500以下）',
+                                'クイズ数×人数（500以下）',
                                 style: TextStyle(
                                   fontFamily: 'Murecho',//カスタムフォント
                                   fontWeight: FontWeight.w400,

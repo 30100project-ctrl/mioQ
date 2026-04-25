@@ -212,7 +212,7 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
                                                 Text(
                                                   overflow: TextOverflow.ellipsis,
                                                   textAlign: TextAlign.center,
-                                                  '${'右下のアイコンから\nキューを作成しましょう'}',
+                                                  '${'右下のアイコンから\nイベントを作成しましょう'}',
                                                   style: const TextStyle(
                                                     color: Colors.black38,
                                                     fontFamily: 'Murecho',

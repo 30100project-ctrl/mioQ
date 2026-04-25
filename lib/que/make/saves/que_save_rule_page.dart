@@ -171,7 +171,7 @@ class _QueSaveRulePageState extends State<QueSaveRulePage> {
                               ),
                               Text(
                                 textAlign: TextAlign.center,
-                                'キュー作成直後から回答開始',
+                                'イベント作成直後から回答開始',
                                 style: TextStyle(
                                   fontFamily: 'Murecho',//カスタムフォント
                                   fontWeight: FontWeight.w400,
@@ -371,7 +371,7 @@ class _QueSaveRulePageState extends State<QueSaveRulePage> {
                               ),
                               Text(
                                 textAlign: TextAlign.center,
-                                'キューナーの手動で終了する',
+                                '手動で終了する',
                                 style: TextStyle(
                                   fontFamily: 'Murecho',//カスタムフォント
                                   fontWeight: FontWeight.w400,

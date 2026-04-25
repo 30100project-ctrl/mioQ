@@ -376,7 +376,7 @@ class _AnswerOwnerEditPageState extends State<AnswerOwnerEditPage> {
                                                             color: Color.fromRGBO(36, 7, 255, 1),
                                                           ),
                                                         ),
-                                                        hintText: 'テーマを入力してください',
+                                                        hintText: 'イベントを入力してください',
                                                         hintStyle: TextStyle(
                                                           color: Colors.black38,
                                                         ),

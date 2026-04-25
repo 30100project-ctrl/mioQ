@@ -413,7 +413,7 @@ class _LoginCheckPageState extends State<LoginCheckPage> {
                               model.selectedTimeZoneId = selectedTimeZoneId;
 
                               // Firebase Functionsの呼び出し
-                              final HttpsCallable callable = FirebaseFunctions.instanceFor(region: 'us-central1') // Functionsのリージョンを指定
+                              final HttpsCallable callable = FirebaseFunctions.instanceFor(region: 'asia-northeast1') // Functionsのリージョンを指定
                                   .httpsCallable(
                                   'requestEmailVerification', // 作成したCloud Functionの名前
                                   options: HttpsCallableOptions(

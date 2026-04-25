@@ -109,7 +109,7 @@ class _QueMakeeditPage extends State<QueMakeeditPage> {
           backgroundColor: Color.fromRGBO(36, 7, 255, 1),
           title: Text(
             textAlign: TextAlign.center,
-            '問題を編集',
+            'クイズを編集',
             style: TextStyle(
               fontFamily: 'Murecho',//カスタムフォント
               fontWeight: FontWeight.w400,
@@ -139,7 +139,7 @@ class _QueMakeeditPage extends State<QueMakeeditPage> {
                                 alignment: Alignment.centerLeft,
                                 child: Text(
                                   textAlign: TextAlign.right,
-                                  '問題文（必須）',
+                                  '内容（必須）',
                                   style: TextStyle(
                                     fontFamily: 'Murecho',//カスタムフォント
                                     fontWeight: FontWeight.w400,
@@ -174,7 +174,7 @@ class _QueMakeeditPage extends State<QueMakeeditPage> {
                                     color: Color.fromRGBO(36, 7, 255, 1),
                                   ),
                                 ),
-                                hintText: '問題文を入力してください',
+                                hintText: '内容を入力してください',
                                 hintStyle: TextStyle(
                                   color: Colors.black38,
                                 ),
@@ -201,7 +201,7 @@ class _QueMakeeditPage extends State<QueMakeeditPage> {
                                 alignment: Alignment.centerLeft,
                                 child: Text(
                                   textAlign: TextAlign.right,
-                                  '問題形式',
+                                  'クイズ形式',
                                   style: TextStyle(
                                     fontFamily: 'Murecho',//カスタムフォント
                                     fontWeight: FontWeight.w400,
@@ -312,7 +312,7 @@ class _QueMakeeditPage extends State<QueMakeeditPage> {
                                           return '同じ選択肢を入れないでください';
                                         }
                                         if(value == null || value.isEmpty){
-                                          return '問題文を入力してください'; // エラーメッセージとして表示される
+                                          return '内容を入力してください'; // エラーメッセージとして表示される
                                         }
                                         if(value.length > 50){
                                           return '文字数の上限を超えています';
@@ -462,81 +462,6 @@ class _QueMakeeditPage extends State<QueMakeeditPage> {
                               SizedBox(
                                 height: _height * 0.02,
                               ),
-                              //テキストフィールド　答え
-                              // Column(
-                              //   mainAxisAlignment: MainAxisAlignment.center,
-                              //   children: <Widget>[
-                              //     //テキスト　答え
-                              //     Row(
-                              //       children: [
-                              //         SizedBox(
-                              //           width: _width * 0.025,
-                              //         ),
-                              //         Align(
-                              //           alignment: Alignment.centerLeft,
-                              //           child: Text(
-                              //             textAlign: TextAlign.right,
-                              //             '答え',
-                              //             style: TextStyle(
-                              //               fontFamily: 'Murecho',//カスタムフォント
-                              //               fontWeight: FontWeight.w400,
-                              //               fontSize: 18,
-                              //             ),
-                              //           ),
-                              //         ),
-                              //       ],
-                              //     ),
-                              //     SizedBox(
-                              //       height: _height * 0.02,
-                              //     ),
-                              //     //選択　作成した選択肢
-                              //     Padding(
-                              //       padding: const EdgeInsets.symmetric(horizontal: 10),
-                              //       child: Stack(
-                              //         alignment: Alignment.centerLeft,
-                              //         children: [
-                              //           Container(
-                              //             width: _width * 0.95,
-                              //             height: _height * 0.06,
-                              //             decoration: BoxDecoration(
-                              //               border: Border.all(color: Colors.black38),
-                              //               borderRadius: BorderRadius.circular(5),
-                              //             ),
-                              //           ),
-                              //           Row(
-                              //             children: [
-                              //               SizedBox(
-                              //                 width: _width * 0.025,
-                              //               ),
-                              //               DropdownButton(
-                              //                 value: choiceType,
-                              //                 items: wordList
-                              //                     .map((String list) =>
-                              //                     DropdownMenuItem(value: list,child: Text(list)))
-                              //                     .toList(),
-                              //                 onChanged: (value) {
-                              //                   setState(() {
-                              //                     choiceType = value!;
-                              //                   });
-                              //                 },
-                              //               ),
-                              //               SizedBox(
-                              //                 height: _height * 0.01,
-                              //               ),
-                              //             ],
-                              //           ),
-                              //         ],
-                              //       ),
-                              //     ),
-                              //     SizedBox(
-                              //       height: _height * 0.02,
-                              //     ),
-                              //   ],
-                              // ),
-                              // SizedBox(
-                              //   height: _height * 0.02,
-                              // ),
-                              //テキスト　配点
                               Align(
                                 alignment: Alignment.center,
                                 child: Text(

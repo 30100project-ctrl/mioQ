@@ -107,7 +107,7 @@ class _QueSaveSubscribePageState extends State<QueSaveSubscribePage> {
                                   //テキスト　タイトル
                                   Text(
                                     textAlign: TextAlign.left,
-                                    'タイトル',
+                                    'イベント',
                                     style: TextStyle(
                                       fontFamily: 'Murecho',//カスタムフォント
                                       fontWeight: FontWeight.w400,
@@ -229,7 +229,7 @@ class _QueSaveSubscribePageState extends State<QueSaveSubscribePage> {
                         Consumer<QueSaveSubscribeModel>(builder: (context, model, child){
                           final List<QueContentInfo>? quecontentinfo = model.quecontentinfo;
                           if (quecontentinfo == null || quecontentinfo.isEmpty){
-                            return Text('キューを追加しましょう');
+                            return Text('クイズを追加しましょう');
                           }
                           final List<Widget>widgets = quecontentinfo
                               .map(

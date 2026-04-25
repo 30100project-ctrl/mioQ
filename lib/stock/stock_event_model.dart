@@ -381,7 +381,7 @@ class StockEventModel extends ChangeNotifier{
     notifyListeners();
   }
 
-  final functions = FirebaseFunctions.instanceFor(region: 'us-central1');
+  final functions = FirebaseFunctions.instanceFor(region: 'asia-northeast1');
 
   Future<bool> verifyPassword(String ownerId, String roomId, String enteredPassword) async {
     try {

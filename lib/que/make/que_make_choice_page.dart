@@ -26,7 +26,7 @@ class _QueMakeChoicePageState extends State<QueMakeChoicePage> {
         backgroundColor: Color.fromRGBO(36, 7, 255, 1),
         title: Text(
           textAlign: TextAlign.center,
-          'キューを作成するルームの選択',
+          'イベントを作成するルームの選択',
           style: TextStyle(
             fontFamily: 'Murecho',//カスタムフォント
             fontWeight: FontWeight.w400,

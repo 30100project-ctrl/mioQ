@@ -106,7 +106,7 @@ class LoginCheckModel extends ChangeNotifier{
     }
   }
 
-  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "us-central1"); // リージョンを合わせる
+  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "asia-northeast1"); // リージョンを合わせる
 
   Future<Map<String, dynamic>> requestProvisionalRegistration(
       String email,
@@ -183,7 +183,7 @@ class LoginCheckModel extends ChangeNotifier{
       }
 
       // 1. Cloud Functionsを呼び出す
-      final HttpsCallable callable = FirebaseFunctions.instanceFor(region: "us-central1")
+      final HttpsCallable callable = FirebaseFunctions.instanceFor(region: "asia-northeast1")
           .httpsCallable('createVerifiedUser');
 
       // サーバーに渡すデータをまとめる
@@ -243,43 +243,6 @@ class LoginCheckModel extends ChangeNotifier{
       // その他のエラー（ログイン失敗など）
       print("signIn処理全体で予期せぬエラー: $e");
       rethrow; // UI側にエラーを伝える
-    }
-  }
-
-  Future<void> signUpAndSendVerification(
-      String email,
-      String password) async {
-    try {
-      // 1. Firebase Authでユーザーを作成
-      UserCredential userCredential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-
-      User? user = userCredential.user;
-      if (user != null) {
-        // 2. ユーザー作成後、Cloud Functionを呼び出してメール送信をリクエスト
-        HttpsCallable callable = FirebaseFunctions.instanceFor(region: 'us-central1') // あなたのリージョンに合わせる
-            .httpsCallable('requestEmailVerication');
-
-        final response = await callable.call(<String, dynamic>{
-          'userId': user.uid,
-          'email': user.email,
-        });
-
-        print("Cloud Function called successfully: ${response.data}");
-
-        // ここでユーザーに「確認メールを送信しました」というメッセージを表示する
-      }
-    } on FirebaseAuthException catch (e) {
-      // Firebase Authのエラー処理
-      print('FirebaseAuthException: ${e.message}');
-    } on FirebaseFunctionsException catch (e) {
-      // Cloud Functionsの呼び出しエラー処理
-      print('FirebaseFunctionsException: ${e.code} ${e.message}');
-    } catch (e) {
-      // その他のエラー処理
-      print('An unexpected error occurred: $e');
     }
   }
 

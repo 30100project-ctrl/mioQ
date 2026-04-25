@@ -1,14 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:qganizer/domain/queinfo.dart';
-import 'package:qganizer/domain/rankinfo.dart';
 import 'package:qganizer/domain/yourrankinfo.dart';
 
-import '../../domain/roominfo.dart';
-
-class RankModel extends ChangeNotifier{
-
+class RankModel extends ChangeNotifier {
   RankModel({
     required this.myid,
     required this.roomid,
@@ -16,105 +11,68 @@ class RankModel extends ChangeNotifier{
     required this.plan,
     required this.rankname,
   });
+
   final String? myid;
   final String? roomid;
   final String? rankid;
   final String? plan;
   final String? rankname;
 
-  int? yourrank;
-  int rank = 0;
-  int tieRank = 0;
-  List<RankInfo>? rankinfo;
+  int? yourPoint;
+  int? myRank;
   List<YourRankInfo>? yourrankinfo;
-  List<QuesInfo>? queinfo;
-  List list = [];
-  int usedPoint = 0;
-  List rankList = [];
+  bool isLoading = false;
   final uid = FirebaseAuth.instance.currentUser!.uid;
 
-  DateTime nowtime = DateTime.now(); //引数に現在日時
-
-  bool isLoading = false;
-
-  void startLoading(){
+  void startLoading() {
     isLoading = true;
     notifyListeners();
   }
 
-  void endingLoading(){
+  void endingLoading() {
     isLoading = false;
     notifyListeners();
   }
 
-  void fethckRankList()async{
-    final snapshot =
-    await FirebaseFirestore.instance
+  /// ランキングデータを取得する
+  void fetchRank() {
+    // 1. 自分の順位・点数を個別に取得
+    FirebaseFirestore.instance
         .collection('users').doc(myid)
         .collection('hostRoom').doc(roomid)
         .collection('rank').doc(rankid)
-        .collection('rankList').doc(uid).get();
-    final data = snapshot.data();
-    yourrank = data?['point'];
+        .collection('rankUsers').doc(uid)
+        .snapshots().listen((snapshot) {
+      if (snapshot.exists) {
+        final data = snapshot.data();
+        yourPoint = data?['totalPoint'];
+        myRank = data?['rank'];
+        notifyListeners();
+      }
+    });
 
-    final  snapshot2 =
-    await FirebaseFirestore.instance
+    // 2. 上位ランキングリストを取得 (例として上位100名)
+    // 課金プランに応じて limit を変更するなどの拡張がここで行えます
+    FirebaseFirestore.instance
         .collection('users').doc(myid)
         .collection('hostRoom').doc(roomid)
         .collection('rank').doc(rankid)
-        .collection('rankList').doc('rank$uid').get();
-    final data2 = snapshot2.data();
-    rankList = data2?['ranklist'];
+        .collection('rankUsers')
+        .orderBy('rank', descending: false) // 順位順
+        .limit(100)
+        .snapshots().listen((snapshot) {
 
-    rank = 0;
-  }
-
-  void fetchRank() async{
-    final snapshot =
-    await FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('rank').doc(rankid)
-        .collection('rankList').doc(uid).get();
-      final data = snapshot.data();
-      yourrank = data?['point'];
-
-    final Stream<QuerySnapshot<Map<String, dynamic>>> snapshot2 =
-    await FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('rank').doc(rankid)
-        .collection('rankList')
-        .orderBy('point', descending: true).snapshots();
-
-    snapshot2.listen((snapshot) {
-      List<YourRankInfo>? yourrankinfo = snapshot.docs.map((DocumentSnapshot document) {
-
-        Map<String, dynamic> data = document.data() as Map<String, dynamic>;
-        final Map<String, dynamic> yourrank =  data['yourrank'];
-        final int? point = data['point'];
-        if(usedPoint == point){
-          tieRank += 1;
-        }else if(tieRank == 0){
-          rank += 1;
-        }else if(tieRank != 0){
-          rank += 1 + tieRank;
-          tieRank = 0;
-        }
-        list.add({
-          'point': point,
-          'id': yourrank['id'],
-          'name': yourrank['name'],
-          'rank': rank
-        });
-        usedPoint = point!;
+      yourrankinfo = snapshot.docs.map((doc) {
+        final data = doc.data();
         return YourRankInfo(
-            point,yourrank['id'],yourrank['name'],rank
+          data['totalPoint'] ?? 0,
+          data['uid'] ?? '',
+          data['name'] ?? '名無し',
+          data['rank'] ?? 0,
         );
       }).toList();
-      this.yourrankinfo = yourrankinfo;
+
       notifyListeners();
     });
-    rank = 0;
   }
 }

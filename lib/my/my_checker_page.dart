@@ -77,7 +77,7 @@ class _MyCheckerPageState extends State<MyCheckerPage> {
                                               return Container(
                                                 color: Colors.white,
                                                 child: Center(
-                                                  child: Text('キューを追加しましょう'),
+                                                  child: Text('イベントを追加しましょう'),
                                                 ),
                                               );
                                             }

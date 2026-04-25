@@ -228,28 +228,22 @@ class RoomOwnerAllowModel extends ChangeNotifier{
       messagingLoading = true;
       if(messagingLoading == true){
         try {
-          allCheckerUserIds.add(id);
-          print(allCheckerUserIds);
-          final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsers'); // 作成したCloud Function名
+          // 個別の入室許可通知をサーバー側へ移譲
+          final HttpsCallable callable = functions.httpsCallable('sendNotificationToUserRoomApproved');
           final HttpsCallableResult result = await callable.call(<String, dynamic>{
-            'targetUserIds': allCheckerUserIds, // 通知対象のユーザーIDのリスト
-            'title': 'ルーム:${roomname}',
-            'body': 'への入室が許可されました。',
-            // 必要に応じて、ルームIDやキューIDなどの追加情報を渡す
-            // 'roomId': this.id,
-            // 'queId': this.queid,
+            'targetUserId': id,
+            'roomname': roomname,
           });
 
           debugPrint('Cloud Function result: ${result.data}');
-          // result.data には Cloud Function から返された情報 (例: { success: true, successCount: X, failureCount: Y }) が入る
 
           if (result.data?['success'] == true) {
-            debugPrint('Notifications sent successfully via Cloud Function. Success count: ${result.data?['successCount']}, Failure count: ${result.data?['failureCount']}');
+            debugPrint('Approval notification sent successfully via Cloud Function.');
           } else {
-            debugPrint('Cloud Function reported an issue or no notifications sent: ${result.data?['message']}');
+            debugPrint('Cloud Function (RoomApproved) reported an issue: ${result.data?['message']}');
           }
 
-        } catch (e) {
+        }catch (e) {
           debugPrint("Error calling Cloud Function 'sendNotificationToUsers': $e");
           if (e is FirebaseFunctionsException) {
             debugPrint("FirebaseFunctionsException details: Code: ${e.code}, Message: ${e.message}, Details: ${e.details}");
@@ -276,7 +270,7 @@ class RoomOwnerAllowModel extends ChangeNotifier{
     list.clear();
   }
 
-  final functions = FirebaseFunctions.instanceFor(region: 'us-central1');
+  final functions = FirebaseFunctions.instanceFor(region: 'asia-northeast1');
   void push(roomname,tokenText,id) async {
     if(allowMembetBool == true){
       try {

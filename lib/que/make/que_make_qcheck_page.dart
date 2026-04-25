@@ -32,7 +32,7 @@ class _QueMakeQcheckPageState extends State<QueMakeQcheckPage> {
         backgroundColor: Color.fromRGBO(36, 7, 255, 1),
         title: Text(
           textAlign: TextAlign.center,
-          '問題一覧',
+          'クイズ一覧',
           style: TextStyle(
             fontFamily: 'Murecho',//カスタムフォント
             fontWeight: FontWeight.w400,
@@ -265,7 +265,7 @@ class _QueMakeQcheckPageState extends State<QueMakeQcheckPage> {
                                       queList.add(added);
                                       final snackBar = SnackBar(
                                         backgroundColor: Colors.green,
-                                        content: Text('本を追加しました'),
+                                        content: Text('クイズを追加しました'),
                                       );
                                       ScaffoldMessenger.of(context).showSnackBar(snackBar);
                                       setState(() {

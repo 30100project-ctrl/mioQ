@@ -121,7 +121,7 @@ class _RankCheckPageState extends State<RankCheckPage> {
                         ),
                         //テキスト　計算されるキューの確認
                         Visibility(
-                          visible: widget.plan == 'キューランキング',
+                          visible: widget.plan == 'イベントランキング',
                           child: ElevatedButton(
                             onPressed:  () async {
                               await pushScreen<dynamic>(
@@ -130,7 +130,7 @@ class _RankCheckPageState extends State<RankCheckPage> {
                               withNavBar: false,
                               );
                             },
-                            child: Murecho('計算されるキューの確認', 25),
+                            child: Murecho('計算するイベントの確認', 25),
                             style: MainColorButtonStyle(
                                 _width * 0.95 , _height * 0.07),
                           ),

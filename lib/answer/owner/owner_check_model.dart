@@ -192,96 +192,36 @@ class OwnerCheckModel extends ChangeNotifier{
 
     // キューのタイトルとルーム名がセットされているか確認 (通知メッセージに使われるため)
     final String notificationTitle = 'mioQからの通知';
-    final String notificationBody = 'キューの回答受付が締め切れられました!'; // 必要に応じて変更
+    final String notificationBody = 'イベントの回答受付が締め切れられました!'; // 必要に応じて変更
 
     if (this.title == null || this.title!.isEmpty) {
       debugPrint("Warning: Que title is not set. Notification message might be incomplete.");
-      // 必要に応じて、ここで処理を中断するか、デフォルトのタイトルを設定する
     }
 
-    // 1. チェックしてくれているユーザーのIDをFirestoreから取得し、allCheckerUserIds に格納
-    List<String> allCheckerUserIds = [];
-    List<String> deleteUserIds = [];
-
-    try {
-      final QuerySnapshot<Map<String, dynamic>> checkerDocSnapshot =
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(currentUserId)
-          .collection('hostRoom')
-          .doc(roomid)
-          .collection('que')
-          .doc(queid)// 自分のID
-          .collection('answeredUsers') // フォロワー(チェックしてくれている人)のIDが格納されているコレクション// ドキュメント命名規則に従う
-          .get();
-
-      List<AllowList>? allowlist = checkerDocSnapshot.docs.map((DocumentSnapshot document) {
-        Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
-        final Map<String, dynamic> makeroom = data['makeanswer'];
-        final String id = makeroom['id'];
-        allCheckerUserIds.add(id);
-        return AllowList(
-          id,);
-      }).toList();
-      this.allowList = allowlist;
-
-      allCheckerUserIds = allCheckerUserIds.toSet().toList(); // 重複を除外
-      allCheckerUserIds.remove(currentUserId);
-
-      debugPrint("Fetched all checker user IDs: ${allCheckerUserIds.length} users -> $allCheckerUserIds");
-
-    }  catch (e) {
-      debugPrint("Error fetching checker user IDs: $e");
-      finhandMessagingIsLoading = false;
-      notifyListeners();
-      return;
-    }
-
-    for (String id in allCheckerUserIds){
-      final snapshots =
-      await FirebaseFirestore.instance.collection('users').doc(id).get();
-      final data = snapshots.data();
-      final pushNumber = data?['pushNumber'];
-      print('Id is $id,pushNumber is $pushNumber');
-      if(queFinishBoolList.contains(pushNumber) == false){
-        deleteUserIds.add(id);
-        print('You could remove $id!');
-      }
-    }
-
-    allCheckerUserIds.removeWhere((id) => deleteUserIds.contains(id));
-
-    if (allCheckerUserIds.isEmpty) {
-      debugPrint("No checker users found. No notifications will be sent.");
-      finhandMessagingIsLoading = false;
-      _safeNotifyListeners();
-      return;
-    }
+    // 1. 通知対象の抽出（IDリスト収集とpushNumberチェック）をサーバー側に移譲するため、
+    // ここにあったループ処理およびFirestore取得ロジックを全削除します。
 
     // 2. Cloud Function を呼び出して通知を送信
     try {
-      print(allCheckerUserIds);
-      final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsers'); // 作成したCloud Function名
+      final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsersFinhand');
       final HttpsCallableResult result = await callable.call(<String, dynamic>{
-        'targetUserIds': allCheckerUserIds, // 通知対象のユーザーIDのリスト
+        'hostUid': currentUserId,
+        'roomid': roomid,
+        'queid': queid,
         'title': notificationTitle,
         'body': notificationBody,
-        // 必要に応じて、ルームIDやキューIDなどの追加情報を渡す
-        // 'roomId': this.id,
-        // 'queId': this.queid,
       });
 
       debugPrint('Cloud Function result: ${result.data}');
-      // result.data には Cloud Function から返された情報 (例: { success: true, successCount: X, failureCount: Y }) が入る
 
       if (result.data?['success'] == true) {
-        debugPrint('Notifications sent successfully via Cloud Function. Success count: ${result.data?['successCount']}, Failure count: ${result.data?['failureCount']}');
+        debugPrint('Finhand notifications scheduled successfully via server-side.');
       } else {
-        debugPrint('Cloud Function reported an issue or no notifications sent: ${result.data?['message']}');
+        debugPrint('Cloud Function reported an issue: ${result.data?['message']}');
       }
 
     } catch (e) {
-      debugPrint("Error calling Cloud Function 'sendNotificationToUsers': $e");
+      debugPrint("Error calling Cloud Function 'sendNotificationToUsersFinhand': $e");
       if (e is FirebaseFunctionsException) {
         debugPrint("FirebaseFunctionsException details: Code: ${e.code}, Message: ${e.message}, Details: ${e.details}");
       }
@@ -290,7 +230,6 @@ class OwnerCheckModel extends ChangeNotifier{
       _safeNotifyListeners();
       debugPrint("makemessage process finished.");
     }
-
   }
 
   Future removeque() async {
@@ -359,12 +298,12 @@ class OwnerCheckModel extends ChangeNotifier{
     notifyListeners();
   }
 
-  final functions = FirebaseFunctions.instanceFor(region: 'us-central1');
+  final functions = FirebaseFunctions.instanceFor(region: 'asia-northeast1');
    void push(token,id){
        try {
          final HttpsCallable callable = functions.httpsCallable('pushtalk');
          callable.call({
-           'title': '${myname}が キュー：${title} ',
+           'title': '${myname}が イベント：${title} ',
            'body': 'の回答を締め切りました。',
            'token': token
          });

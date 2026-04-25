@@ -50,7 +50,7 @@ class _QueMakeAddPageState extends State<QueMakeAddPage> {
           backgroundColor: Color.fromRGBO(36, 7, 255, 1),
           title: Text(
             textAlign: TextAlign.center,
-            '問題を追加',
+            'クイズを追加',
             style: TextStyle(
               fontFamily: 'Murecho',//カスタムフォント
               fontWeight: FontWeight.w400,
@@ -82,7 +82,7 @@ class _QueMakeAddPageState extends State<QueMakeAddPage> {
                                   alignment: Alignment.centerLeft,
                                   child: Text(
                                     textAlign: TextAlign.right,
-                                    '問題文(必須)',
+                                    '内容(必須)',
                                     style: TextStyle(
                                       fontFamily: 'Murecho',//カスタムフォント
                                       fontWeight: FontWeight.w400,
@@ -101,7 +101,7 @@ class _QueMakeAddPageState extends State<QueMakeAddPage> {
                               child: TextFormField(
                                 validator: (value){
                                   if(value == null || value.isEmpty){
-                                    return '問題文を入力してください'; // エラーメッセージとして表示される
+                                    return '内容を入力してください'; // エラーメッセージとして表示される
                                   }
                                   if(value.length > 100){
                                     return '上限を超えています';;
@@ -126,7 +126,7 @@ class _QueMakeAddPageState extends State<QueMakeAddPage> {
                                       color: Color.fromRGBO(36, 7, 255, 1),
                                     ),
                                   ),
-                                  hintText: '問題文を入力してください',
+                                  hintText: 'クイズ内容を入力してください',
                                   hintStyle: TextStyle(
                                     color: Colors.black38,
                                   ),
@@ -155,7 +155,7 @@ class _QueMakeAddPageState extends State<QueMakeAddPage> {
                               alignment: Alignment.centerLeft,
                               child: Text(
                                 textAlign: TextAlign.right,
-                                '問題形式',
+                                'クイズ形式',
                                 style: TextStyle(
                                   fontFamily: 'Murecho',//カスタムフォント
                                   fontWeight: FontWeight.w400,

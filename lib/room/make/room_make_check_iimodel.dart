@@ -68,7 +68,7 @@ class RoomMakeCheckModel extends ChangeNotifier{
     }
   }
 
-  final functions = FirebaseFunctions.instanceFor(region: 'us-central1');
+  final functions = FirebaseFunctions.instanceFor(region: 'asia-northeast1');
 
   Future<String?> makeroom() async {
     // makeRoomMassegeIsLoading = true; // isLoadingの管理は呼び出し元で行うのが望ましい
@@ -138,7 +138,7 @@ class RoomMakeCheckModel extends ChangeNotifier{
         'massege':'プラン：\n$plan\n'
             'ルーム：\n"$roomname"\nが作成されました。\n \n'
             '入室するには、\n'
-            'キューナーの許可が必要です。',
+            '主催者の許可が必要です。',
         'date':nowtime,
         'accessId':doc.id,
         'queMassege':'',
@@ -149,7 +149,7 @@ class RoomMakeCheckModel extends ChangeNotifier{
         'massege':'プラン：\n$plan\n'
             'ルーム：\n"$roomname"\nが作成されました。\n \n'
             '入室するには、\n'
-            'パスワードの入力が必要です。',
+            '主催者の入力が必要です。',
         'date':nowtime,
         'accessId':doc.id,
         'queMassege':'',
@@ -182,101 +182,24 @@ class RoomMakeCheckModel extends ChangeNotifier{
       // 必要に応じて、ここで処理を中断するか、デフォルトのルーム名を設定する
     }
 
-    // 1. チェックしてくれているユーザーのIDをFirestoreから取得し、allCheckerUserIds に格納
-    List<String> allCheckerUserIds = [];
-    List<String> deleteUserIds = [];
-    bool checkerFetchFull = true;
-    int checkerDocNumber = 0;
-
     try {
-      while (checkerFetchFull) {
-        checkerDocNumber++;
-        final DocumentSnapshot<Map<String, dynamic>> checkerDocSnapshot =
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(currentUserId) // 自分のID
-            .collection('checker') // フォロワー(チェックしてくれている人)のIDが格納されているコレクション
-            .doc('follower-stock$checkerDocNumber-$currentUserId') // ドキュメント命名規則に従う
-            .get();
-
-        if (!checkerDocSnapshot.exists) {
-          debugPrint("Checker document follower-stock$checkerDocNumber-$currentUserId does not exist. Ending fetch.");
-          checkerFetchFull = false; // ループ終了条件
-          break; // ループを抜ける
-        }
-
-        final data = checkerDocSnapshot.data();
-        final List<dynamic>? idsInDoc = data?['id'] as List<dynamic>?; // 'id'フィールドにユーザーIDのリストがあると仮定
-
-        if (idsInDoc != null && idsInDoc.isNotEmpty) {
-          allCheckerUserIds.addAll(idsInDoc.map((id) => id.toString()).toList());
-        }
-
-        // 'full' フラグを確認して、次のドキュメントを取得するか判断
-        // (元のコードのロジックを参考にしています)
-        checkerFetchFull = data?['full'] as bool? ?? false;
-
-        // 元のコードにあった、'full'がfalseでもIDがあればもう一度、というロジックを簡略化
-        // checkerFetchFull が false なら、次のループの開始条件で終了する
-        if (!checkerFetchFull) {
-          debugPrint("Checker document follower-stock$checkerDocNumber-$currentUserId has 'full':false. Will stop fetching after this document if no more IDs.");
-        }
-      }
-      allCheckerUserIds = allCheckerUserIds.toSet().toList(); // 重複を除外
-
-      debugPrint("Fetched all checker user IDs: ${allCheckerUserIds.length} users -> $allCheckerUserIds");
-
-    } catch (e) {
-      debugPrint("Error fetching checker user IDs: $e");
-      makeRoomMassegeIsLoading = false;
-      notifyListeners();
-      return;
-    }
-
-    for (String id in allCheckerUserIds){
-      final snapshots =
-      await FirebaseFirestore.instance.collection('users').doc(id).get();
-      final data = snapshots.data();
-      final pushNumber = data?['pushNumber'];
-      print('Id is $id,pushNumber is $pushNumber');
-      if(roomMakeBoolList.contains(pushNumber) == false){
-        deleteUserIds.add(id);
-        print('You could remove $id!');
-      }
-    }
-
-    allCheckerUserIds.removeWhere((id) => deleteUserIds.contains(id));
-
-    if (allCheckerUserIds.isEmpty) {
-      debugPrint("No checker users found. No notifications will be sent.");
-      makeRoomMassegeIsLoading = false;
-      _safeNotifyListeners();
-      return;
-    }
-
-    // 2. Cloud Function を呼び出して通知を送信
-    try {
-      final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsers'); // 作成したCloud Function名
+      final HttpsCallable callable = functions.httpsCallable('sendNotificationToUsersVerRoom');
       final HttpsCallableResult result = await callable.call(<String, dynamic>{
-        'targetUserIds': allCheckerUserIds, // 通知対象のユーザーIDのリスト
+        'hostUid': currentUserId,
         'title': notificationTitle,
         'body': notificationBody,
-        // 必要に応じて、ルームIDやキューIDなどの追加情報を渡す
-        // 'roomId': this.id,
-        // 'queId': this.queid,
       });
 
       debugPrint('Cloud Function result: ${result.data}');
-      // result.data には Cloud Function から返された情報 (例: { success: true, successCount: X, failureCount: Y }) が入る
 
       if (result.data?['success'] == true) {
-        debugPrint('Notifications sent successfully via Cloud Function. Success count: ${result.data?['successCount']}, Failure count: ${result.data?['failureCount']}');
+        debugPrint('Room notifications scheduled successfully via server-side.');
       } else {
-        debugPrint('Cloud Function reported an issue or no notifications sent: ${result.data?['message']}');
+        debugPrint('Cloud Function reported an issue: ${result.data?['message']}');
       }
 
     } catch (e) {
-      debugPrint("Error calling Cloud Function 'sendNotificationToUsers': $e");
+      debugPrint("Error calling Cloud Function 'sendNotificationToUsersVerRoom': $e");
       if (e is FirebaseFunctionsException) {
         debugPrint("FirebaseFunctionsException details: Code: ${e.code}, Message: ${e.message}, Details: ${e.details}");
       }
@@ -288,7 +211,7 @@ class RoomMakeCheckModel extends ChangeNotifier{
 
   }
 
-  final functions1 = FirebaseFunctions.instanceFor(region: 'us-central1');
+  final functions1 = FirebaseFunctions.instanceFor(region: 'asia-northeast1');
   void push(token,id){
     if(makeRoomMassegeIsLoading == true){
       try {
@@ -332,7 +255,7 @@ class RoomMakeCheckModel extends ChangeNotifier{
         'massege':'プラン：\n$plan\n'
             'ルーム：\n"$roomname"\nが作成されました。\n \n'
             '入室するには、\n'
-            'キューナーの許可が必要です。',
+            '主催者の許可が必要です。',
         'date':nowtime,
         'accessId':doc.id,
         'queMassege':'',
@@ -414,6 +337,8 @@ class RoomMakeCheckModel extends ChangeNotifier{
       }
 
       final HttpsCallable callable = functions.httpsCallable('deleteUserAccount');
+
+      // サーバー側の処理（全サブコレクション削除・ユーザーリスト削除・Auth削除）が終わるのを待つ
       final HttpsCallableResult result = await callable.call<Map<String, dynamic>>({
         'idToken': idToken,
       });
@@ -423,23 +348,20 @@ class RoomMakeCheckModel extends ChangeNotifier{
         throw Exception(result.data?['message'] ?? 'アカウントの削除に失敗しました。');
       }
 
-      // ★ 2. クライアント側で後処理（ログアウトなど）を実行
-      // サーバー側でユーザーが削除されたので、クライアントはログアウトするだけ
+      // ★ 2. クライアント側で後処理（ログアウト）を実行
+      // サーバー側で既にユーザーは削除されていますが、アプリ側のログイン状態をクリアします
       await FirebaseAuth.instance.signOut();
 
-      // ★ 3. ユーザーリストから削除
-      // これはCloud Functionに任せても良いが、即時性を求めるならクライアントでも実行
-      await FirebaseFirestore.instance.collection('usersList').doc(username).delete();
+      // ★ 3. ユーザーリストからの削除はサーバー側(Functions)に移動したため、ここでは行いません。
+      // これにより、サインアウト後の権限エラー(permission-denied)を回避します。
 
       print('アカウントの削除リクエストが成功し、ログアウトしました。');
 
     } on FirebaseFunctionsException catch (e) {
       print("Cloud Functionの呼び出しに失敗しました: ${e.message}");
-      // ユーザーにエラーを通知する
-      rethrow; // エラーを呼び出し元に伝える
+      rethrow;
     } catch (e) {
       print("アカウント削除プロセスでエラーが発生しました: $e");
-      // ユーザーにエラーを通知する
       rethrow;
     }
   }

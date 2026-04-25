@@ -73,7 +73,7 @@ class _QueSaveContentPageState extends State<QueSaveContentPage> {
           backgroundColor: Color.fromRGBO(36, 7, 255, 1),
           title: Text(
             textAlign: TextAlign.center,
-            'キューを作成',
+            'イベントを作成',
             style: TextStyle(
               fontFamily: 'Murecho',//カスタムフォント
               fontWeight: FontWeight.w400,
@@ -102,7 +102,7 @@ class _QueSaveContentPageState extends State<QueSaveContentPage> {
                                   alignment: Alignment.centerLeft,
                                   child: Text(
                                     textAlign: TextAlign.right,
-                                    'キューネーム(必須)',
+                                    'イベント(必須)',
                                     style: TextStyle(
                                       fontFamily: 'Murecho',//カスタムフォント
                                       fontWeight: FontWeight.w400,
@@ -128,7 +128,7 @@ class _QueSaveContentPageState extends State<QueSaveContentPage> {
                                 maxLength: 100,
                                 validator: (text){
                                   if(text == null || text.isEmpty){
-                                    return 'キューネームを入力してください'; // エラーメッセージとして表示される
+                                    return 'イベント名を入力してください'; // エラーメッセージとして表示される
                                   }
                                   if(text.length > 100){
                                     return '上限を超えています';
@@ -151,7 +151,7 @@ class _QueSaveContentPageState extends State<QueSaveContentPage> {
                                       color: Color.fromRGBO(36, 7, 255, 1),
                                     ),
                                   ),
-                                  hintText: 'キューネームを入力してください',
+                                  hintText: 'イベント名を入力してください',
                                   hintStyle: TextStyle(
                                     color: Colors.black38,
                                   ),
@@ -237,7 +237,7 @@ class _QueSaveContentPageState extends State<QueSaveContentPage> {
                                         alignment: Alignment.centerLeft,
                                         child: Text(
                                           textAlign: TextAlign.right,
-                                          '作成できるキューの数',
+                                          '作成できるクイズの数',
                                           style: TextStyle(
                                             fontFamily: 'Murecho',//カスタムフォント
                                             fontWeight: FontWeight.w400,
@@ -274,7 +274,7 @@ class _QueSaveContentPageState extends State<QueSaveContentPage> {
                                 padding: const EdgeInsets.all(8.0),
                                 child: Text(
                                   textAlign: TextAlign.center,
-                                  '問題がありません\n追加すると次へ進めます',
+                                  'クイズがありません\n追加すると次へ進めます',
                                   style: TextStyle(
                                     fontFamily: 'Murecho',//カスタムフォント
                                     fontWeight: FontWeight.w400,
@@ -554,7 +554,7 @@ class _QueSaveContentPageState extends State<QueSaveContentPage> {
                             ElevatedButton(
                                 child:Align(
                                     alignment: Alignment(0, -0.2),
-                                    child: Murecho('問題を追加', 20)
+                                    child: Murecho('クイズを追加', 20)
                                 ),
                                 onPressed: widget.queLimit != 0 && (widget.queCount! - widget.queList.length) == 0 ? null :() async {
                                  final added = await Navigator.push(

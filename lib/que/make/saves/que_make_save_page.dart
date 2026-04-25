@@ -39,7 +39,7 @@ class _QueMakeSavePageState extends State<QueMakeSavePage> {
         backgroundColor: Color.fromRGBO(36, 7, 255, 1),
         title: Text(
           textAlign: TextAlign.center,
-          '保存しているキューを選択',
+          '保存しているイベントを選択',
           style: TextStyle(
             color: Colors.white,
             fontFamily: 'Murecho',//カスタムフォント
@@ -73,7 +73,7 @@ class _QueMakeSavePageState extends State<QueMakeSavePage> {
                             height: _height * 0.8,
                             color: Colors.white,
                             child: Center(
-                              child: Text('保存されているキューはありません'),
+                              child: Text('保存されているイベントはありません'),
                             ),
                           );
                         }
