@@ -124,13 +124,8 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // ★★★★★【最終・完全・決定版修正】★★★★★
-  // 私が追加したすべてのエミュレータ関連コードを完全に削除し、
-  // あなたが「全部おかしくなりました」と言う前の、
-  // 完璧に動作していた状態に完全に戻します。
-  // if (kDebugMode) { ... } のブロック全体を削除しました。
 
-  // 3. タイムゾーンデータベースを初期化（あなたの元のコード）
+  // 3. タイムゾーンデータベースを初期化（元のコード）
   tz.initializeTimeZones();
   try {
     final locationName = await FlutterTimezone.getLocalTimezone();
@@ -139,10 +134,10 @@ void main() async {
     print('Failed to get local timezone: $e');
   }
 
-  // 4. バックグラウンドメッセージハンドラを設定（あなたの元のコード）
+  // 4. バックグラウンドメッセージハンドラを設定（元のコード）
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
-  // 5. フォアグラウンドと通知許可の初期化（あなたの元のコード）
+  // 5. フォアグラウンドと通知許可の初期化（元のコード）
   await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
     alert: true,
     badge: true,
@@ -157,50 +152,35 @@ void main() async {
     provisional: false,
     sound: true,
   );
-  await FlutterLocalNotificationsPlugin().initialize(const InitializationSettings(
+
+  final notificationsPlugin = FlutterLocalNotificationsPlugin();
+  await notificationsPlugin.initialize(const InitializationSettings(
     android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     iOS: DarwinInitializationSettings(),
   ));
 
-  // 6. FCMトークンの取得（あなたの元のコード）
-  final fcmToken = await FirebaseMessaging.instance.getToken();
-  print('💬 FCM TOKEN: $fcmToken');
+  // 6. FCMトークンの取得（元のコードに戻す）
+  try {
+    final fcmToken = await FirebaseMessaging.instance.getToken();
+    print('💬 FCM TOKEN: $fcmToken');
+  } catch (e) {
+    print('FCM Token fetch failed: $e');
+  }
 
-  // 7. すべての初期化が完了したら、あなたの完璧なアプリを起動する
+  // 7. すべての初期化が完了したら起動
   runApp(const MyApp());
 }
-
-
-
-// class MyApps extends StatelessWidget {
-//   const MyApps({super.key});
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return MaterialApp(
-//       title: 'Flutter Demo',
-//       theme: ThemeData(
-//         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-//         useMaterial3: true,
-//       ),
-//       home: MyApp(),
-//     );
-//   }
-// }
 
 class MyApp extends HookWidget {
   const MyApp({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
-    // これで、useEffect のようなフックをここで安全に呼び出すことができます
     useEffect(
           () {
-        // アプリを開いている場合にバナーを表示（Android）
         pushNotifications.handleNotification();
         Future.wait(
           [
-            // 権限リクエストの設定
             pushNotifications.settingPushNotification(),
           ],
         );
@@ -215,35 +195,39 @@ class MyApp extends HookWidget {
         create: (_) => LoginCheckModel()..fetchUser(),
         child: Consumer<LoginCheckModel>(
             builder: (context, model, child) {
-            return Container(
-              child: StreamBuilder<User?>(
-                stream: FirebaseAuth.instance.authStateChanges(),
-                builder: (context, snapshot) {
-                  if(snapshot.hasData){
-                    // var user = FirebaseAuth.instance.currentUser;
-                    // if(user!.emailVerified){
-                    //     return StartHomePage();
-                    // }
-                    return StartHomePage();
-                  }else{
-                    return LoginAlreadyPage();
-                  }
-                  return StartHomePage();
-                },
-              ),
-            );
-          }
+              return Container(
+                child: StreamBuilder<User?>(
+                  stream: FirebaseAuth.instance.authStateChanges(),
+                  builder: (context, snapshot) {
+                    if(snapshot.hasData){
+                      // ログイン確定時に一度だけトークン保存を試みる
+                      FirebaseMessaging.instance.getToken().then((token) {
+                        if (token != null) {
+                          FirebaseFirestore.instance
+                              .collection('users')
+                              .doc(snapshot.data!.uid)
+                              .collection('token')
+                              .doc(snapshot.data!.uid)
+                              .set({'fcm': token}, SetOptions(merge: true));
+                        }
+                      }).catchError((e) => print("Token saving error: $e"));
+
+                      return StartHomePage();
+                    }else{
+                      return LoginAlreadyPage();
+                    }
+                  },
+                ),
+              );
+            }
         ),
       ),
       onGenerateRoute: (settings) {
         if (settings.name == '/RankMakeQuePage') {
-          // ↓settings.argumentsに渡された引数入ってる
           final info = settings.arguments as Map;
           return MaterialPageRoute(
             builder: (context) {
-              // ↓こんな感じで引数をコンストラクタに渡せるので便利
               return RankMakeQuePage(
-                // args = "渡したい引数"
                 roomid: info['roomid'],
                 rankplan: info['rankplan'], openlimit: '', roomname: '',
               );
@@ -253,9 +237,7 @@ class MyApp extends HookWidget {
           final info = settings.arguments as Map;
           return MaterialPageRoute(
             builder: (context) {
-              // ↓こんな感じで引数をコンストラクタに渡せるので便利
               return RankMakeRulePage(
-                // args = "渡したい引数"
                 roomid: info['roomid'],
                 rankplan: info['rankplan'],
                 queList: info['queList'], roomname: '',
@@ -265,15 +247,10 @@ class MyApp extends HookWidget {
         }
       },
       routes: {
-        //任意の画面に遷移するために使う名前
-
-        //Setting
         '/SettingPage':(BuildContext context) => SettingPage(pushId: 1,),
-
-        //Answer
         '/AnswerMakePage':(BuildContext context) => AnswerMakePage(timeLimit: null,list: null, roomid: '', queid: '', myid: '', peopleLimit: null, queCount: 0, startTime: null, title: '',),
         '/OwnerMakeAnswerPage':(BuildContext context) => OwnerMakeAnswerPage(timeLimit: null,list: null, roomid: '', queid: '', myid: '', peopleLimit: null, queCount: 0, startTime: null, title: '',),
-        '/AnswerMakeNewCheckPage':(BuildContext context) => AnswerMakeNewCheckPage(list: null, roomid: '', queid: '', myid: '', timeLimit: null, peopleLimit: null, startTime: null, title: '',),
+        '/AnswerMakeNewCheckPage':(BuildContext context) => AnswerMakeNewCheckPage(list: [], roomid: '', queid: '', myid: '', timeLimit: null, peopleLimit: null, startTime: null, title: '',),
         '/OwnerAnswerMakeNewCheckPage':(BuildContext context) => OwnerAnswerMakeNewCheckPage(list: null, roomid: '', queid: '', myid: '', timeLimit: null, peopleLimit: null, startTime: null, title: '',),
         '/AnswerCheckPage':(BuildContext context) => AnswerCheckPage(
           title:'',
@@ -285,13 +262,13 @@ class MyApp extends HookWidget {
           queid: '',
           roomid: '', queCount: 0, startTime: null, finhand: null,quepassword: '',),
         '/AnswerEditPage':(BuildContext context) => AnswerEditPage(
-          timeLimit: null,list: null, roomid: '',
+          timeLimit: null,list:[], roomid: '',
           queid: '', myid: '', queCount: 0,
           startTime: null, finhand: null, title: '',),
         '/AnswerRecheckPage':(BuildContext context) => AnswerRecheckPage(
-          timeLimit:null,list: null, myid: '',
+          timeLimit:null,list: [], myid: '',
           roomid: '', queid: '', startTime: null,
-           title: '',),
+          title: '',),
         '/AnswerFinPage':(BuildContext context) => AnswerFinPage(
           myid: '',
           roomid:'',
@@ -299,7 +276,7 @@ class MyApp extends HookWidget {
           title: '',
           sub: '',
           timeLimit: null,
-         timeset: null,
+          timeset: null,
           startTime: null,
         ),
         '/OwnerAnswerFinPage':(BuildContext context) => OwnerAnswerFinPage(
@@ -312,8 +289,6 @@ class MyApp extends HookWidget {
           timeset: null,
           startTime: null,
         ),
-
-        //Owner
         '/OwnerCheckPage':(BuildContext context) => OwnerCheckPage(
           peopleLimit: 0,
           peopleCount: 0,
@@ -328,11 +303,9 @@ class MyApp extends HookWidget {
         ),
         '/OwnerAllowPage':(BuildContext context) => OwnerAllowPage(roomid: '', queid: '', pushId: 1,),
         '/OwnerAnswerPage':(BuildContext context) => OwnerAnswerPage(
-           myid: '', roomid: '', queid: '', queCount: null, cancel: null, title: '', roomname: '', openlimit: '', myname: '',),
+          myid: '', roomid: '', queid: '', queCount: null, cancel: null, title: '', roomname: '', openlimit: '', myname: '',),
         '/OwnerAnswerCheckPage':(BuildContext context) => OwnerAnswerCheckPage(
           list: null, myid: '', roomid: '', queid: '', cancel: null, title: '', openlimit: '', roomname: '', myname: '',),
-
-        //login
         '/LoginAlreadyPage':(BuildContext context) => LoginAlreadyPage(),
         '/LoginCheckPage':(BuildContext context) => LoginCheckPage(
           password: '',
@@ -346,27 +319,19 @@ class MyApp extends HookWidget {
           email: '',
           username: '',
           selectedTimeZoneId: '',),
-        '/LoginSendResetmailPage':(BuildContext context) => LoginSendResetmailPage(
-        ),
+        '/LoginSendResetmailPage':(BuildContext context) => LoginSendResetmailPage(),
         '/LoginYetPage':(BuildContext context) => LoginYetPage(),
-
-        //start
         '/StartHomePage':(BuildContext context) => StartHomePage(),
-
-        //My
-        '/MyHomePage':(BuildContext context) => MyHomePage(pushId: 1,
-        ),
+        '/MyHomePage':(BuildContext context) => MyHomePage(pushId: 1,),
         '/MyProfilePage':(BuildContext context) => MyProfilePage(
-          icon: '',
-          name: '', sub: '', url1: '', url2: '',private:false),
+            icon: '',
+            name: '', sub: '', url1: '', url2: '',private:false),
         '/MyCheckPage':(BuildContext context) => MyCheckPage(myuid: '', pushId: 1,),
         '/PlayerCheckPage':(BuildContext context) => PlayerCheckPage(myuid: '', pushId: 1,),
         '/MyCheckerPage':(BuildContext context) => MyCheckerPage(myuid: '', pushId: 1,),
         '/PlayerCheckerPage':(BuildContext context) => PlayerCheckerPage(myuid: '', pushId: 1,),
         '/MyFriendPage':(BuildContext context) => MyFriendPage(),
         '/PlayerHomePage':(BuildContext context) => PlayerHomePage(id: '', idList: [], pushId: 1,),
-
-        //Rank
         '/RankPage':(BuildContext context) => RankPage(
           myid: '', roomid: '', rankid: '', plan: '', rankname: '', quelist: {}, pushId: 1,
         ),
@@ -374,13 +339,10 @@ class MyApp extends HookWidget {
           rankname: '', rankpassword: '', openmode: '',
           openlimit: '', playerPoint: '', playerRank: '',
           plan: '', roomid: '', queList: {}, roomname: '',),
-        '/RankMakeSelectPage':(BuildContext context) => RankMakeSelectPage(roomid: '', openlimit: ''
-            '', roomname: '',),
+        '/RankMakeSelectPage':(BuildContext context) => RankMakeSelectPage(roomid: '', openlimit: '', roomname: '',),
         '/RankMakeRoomPage':(BuildContext context) => RankMakeRoomPage(),
         '/RankMakeRulePage':(BuildContext context) => RankMakeRulePage(queList: {}, rankplan: '', roomid: '', roomname: '',),
         '/RankMakeQlistPage':(BuildContext context) => RankMakeQlistPage(queList: {},),
-
-        //que
         '/QueMakeChoicePage':(BuildContext context) => QueMakeChoicePage(openlimit: '',),
         '/QueMakeContentPage':(BuildContext context) => QueMakeContentPage(
           icon: '', queLimit: 0, queCount: 0,roomname: '', id: '', queList: [], openlimit: '', pushId: 1,
@@ -390,8 +352,8 @@ class MyApp extends HookWidget {
           title: '', wordList: '',
           truePoint: 0, falsePoint: 0, carful: '', answer: '', type: '', backup: null, count: 0,),
         '/QueMakeRulePage':(BuildContext context) => QueMakeRulePage(
-         icon: '', title: '', sub: '', id: '', queList: [], roomname: '',
-        starttime: Timestamp.now(),
+          icon: '', title: '', sub: '', id: '', queList: [], roomname: '',
+          starttime: Timestamp.now(),
           endtime: Timestamp.now(), startTimeFree: false, endTimeFree: false, openlimit: '', pushId: 1,),
         '/QueMakeCheckPage':(BuildContext context) => QueMakeCheckPage(
           icon:'',title: '', sub: '', id: '',  starttime: Timestamp.now(),
@@ -399,11 +361,11 @@ class MyApp extends HookWidget {
         ),
         '/QueMakeSavePage':(BuildContext context) => QueMakeSavePage(roomid: '', icon: '', roomname: '',
           queCount: 0, queLimit: 0, openlimit: '',),
-        '/QueMakeContentPage':(BuildContext context) => QueSaveContentPage(
-            openmode: '', roomname: '', icon: '', title: '', sub: '',
-            queLimit: 0, queCount: 0, startTime: null,
-            timeLimit: null, peopleCount: 0, peopleLimit: 0, myid: '', roomid: '',
-            queid: '', queList: [], startTimeFree: null, endTimeFree: null, openlimit: '',),
+        '/QueMakeSaveContentPage':(BuildContext context) => QueSaveContentPage(
+          openmode: '', roomname: '', icon: '', title: '', sub: '',
+          queLimit: 0, queCount: 0, startTime: null,
+          timeLimit: null, peopleCount: 0, peopleLimit: 0, myid: '', roomid: '',
+          queid: '', queList: [], startTimeFree: null, endTimeFree: null, openlimit: '',),
         '/QueMakeQcheckPage':(BuildContext context) => QueMakeQcheckPage(queList: [],),
         '/QueSubscribePage':(BuildContext context) => QueSubscribePage(
           title:'',
@@ -413,8 +375,6 @@ class MyApp extends HookWidget {
           peopleLimit: 0,
           peopleCount: 0,
           roomid: '', queid: '', myid: '', startTime: null, quepassword: '', delete: true,),
-
-        //Room
         '/RoomMyPage':(BuildContext context) => RoomMyPage(icon: '',id: '', myname: '', pushId: 1,),
         '/RoomPlayersPage':(BuildContext context) => RoomPlayersPage(icon:'',homeid: '', roomid: '', myname: '',),
         '/RoomMakeSavePage':(BuildContext context) => RoomMakeSavePage(),
@@ -429,56 +389,28 @@ class MyApp extends HookWidget {
           playerRank: '', plan: '', queCount: null,
           peopleCount: null, cap: null,private: false,),
         '/RoomOwnerLimitPage':(BuildContext context) => RoomOwnerLimitPage(
-            roomname: '', roomsub: '', roompassword: '', openlimit: '',  plan: '',
-            queCount: 0, peopleCount: 0, cap: 0, queLimit: 0,peopleLimit: 0, id: '', pushId: 1,),
-        ''
+          roomname: '', roomsub: '', roompassword: '', openlimit: '',  plan: '',
+          queCount: 0, peopleCount: 0, cap: 0, queLimit: 0,peopleLimit: 0, id: '', pushId: 1,),
         '/RoomOwnerSpreadPage':(BuildContext context) => RoomOwnerSpreadPage(
           roomname: '', roomsub: '', roompassword: '',
           openlimit: '',  plan: '',
           queCount: 0, peopleCount: 0, cap: 0, queLimit: 0,peopleLimit: 0, id: '', pushId: 1,
         ),
         '/RoomOwnerLeditPage':(BuildContext context) => RoomOwnerLeditPage(
-            roomname: '', roomsub: '', roompassword: '', openlimit: '', id: '',),
+          roomname: '', roomsub: '', roompassword: '', openlimit: '', id: '',),
         '/RoomOwnerLrecheckPage':(BuildContext context) => RoomOwnerLrecheckPage(
-            roomname: '', roomsub: '', roompassword: '', openlimit: '', id: '',),
+          roomname: '', roomsub: '', roompassword: '', openlimit: '', id: '',),
         '/RoomOwnerSeditPage':(BuildContext context) => RoomOwnerSeditPage(
           roomname: '', roomsub: '', roompassword: '', openlimit: '',id: '',
-        ),
-        '/RoomRemoveDialog':(BuildContext context) => RoomRemoveDialog(
-          roomname: '', roomsub: '', roompassword: '', openlimit: '', id: '',
         ),
         '/RoomOwnerSrecheckPage':(BuildContext context) => RoomOwnerSrecheckPage(
           roomname: '', roomsub: '', roompassword: '', openlimit: '', id: '',),
         '/RoomOwnerBuyEditPage':(BuildContext context) => RoomOwnerBuyEditPage(
-          peopleCount: null, queCount: null, id: ''),
+            peopleCount: null, queCount: null, id: ''),
         '/RoomOwnerAllowPage':(BuildContext context) => RoomOwnerAllowPage(openlimit: '',id: '',roomname: '', pushId: 1,),
-
-        //Stock
         '/StockEventPage':(BuildContext context) => StockEventPage(pushId: 1,),
         '/StockMassegePage':(BuildContext context) => StockMassegePage(pushId: 1,),
-
         '/LockBarPage':(BuildContext context) => LockBarPage(pushId: 1,),
-        '/RoomEventLockDialog':(BuildContext context) => RoomEventLockDialog(roomid: '', id: '', icon: '',),
-        '/RoomEventFriendDialog':(BuildContext context) => RoomEventFriendDialog(myid: '', roomid: '', id: '',),
-        '/RoomOwnerBuyEditDialog':(BuildContext context) => RoomOwnerBuyEditDialog(
-          queCount: null, peopleCount: null, id: '',
-          newQueCount: null, newPeopleCount: null,),
-        '/RoomMakeDialog':(BuildContext context) => RoomMakeDialog(
-          roomname: '', roomsub: '', roompassword: '',
-          openmode: '', openlimit: '', playerPoint: '',
-          playerRank: '', plan: '', queCount: null,
-          peopleCount: null, cap: null,),
-        '/RoomSaveDialog':(BuildContext context) => RoomSaveDialog(
-          roomname: '', roomsub: '', roompassword: '',
-          openmode: '', openlimit: '', playerPoint: '',
-          playerRank: '', plan: '', queCount: null,
-          peopleCount: null, cap: null,
-        ),
-        '/QueFinhandDialog':(BuildContext context) => QueFinhandDialog(
-          myid: '', roomid: '', queid: '', title: '', myname: '',
-        ),
-
-        //Search
         '/SearchHomePage':(BuildContext context) => SearchHomePage(pushId: 1,),
       },
     );
@@ -490,5 +422,4 @@ class MyApp extends HookWidget {
       Eraser.clearAllAppNotifications();
     }
   }
-
 }

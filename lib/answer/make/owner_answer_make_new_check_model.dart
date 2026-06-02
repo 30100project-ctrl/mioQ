@@ -2,15 +2,8 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:qganizer/stock/stock_event_page.dart'; // TimeOverDialog, FinhandDialogのため
 
-// ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
-// ★★★ これが、重複コードと古いロジックを完全に一掃した最終版です ★★★
-// ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
-
 class OwnerAnswerMakeNewCheckModel extends ChangeNotifier {
-
-  // ★★★★★【最終・完全修正】★★★★★
-  // 重複していたインスタンスを削除し、モデルの先頭で一度だけ宣言する
-  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "us-central1");
+  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
   bool isLoading = false;
 
   void startLoading() {
@@ -23,8 +16,6 @@ class OwnerAnswerMakeNewCheckModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- このモデルに必要なのは、以下の2つのメソッドだけです ---
-
   /// UIから呼び出される唯一の公開メソッド。
   /// サーバーサイドで安全に回答処理を実行する。
   Future<bool> attemptToAnswerQuiz({
@@ -34,6 +25,7 @@ class OwnerAnswerMakeNewCheckModel extends ChangeNotifier {
     required String? queid,
     required dynamic list,
   }) async {
+    if (isLoading) return false;
     startLoading();
 
     try {
@@ -47,7 +39,10 @@ class OwnerAnswerMakeNewCheckModel extends ChangeNotifier {
         };
       }).toList();
 
-      final HttpsCallable callable = functions.httpsCallable('participateInQuiz');
+      final HttpsCallable callable = functions.httpsCallable(
+        'participateInQuiz',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 15)),
+      );
 
       await callable.call(<String, dynamic>{
         'ownerId': myid,
@@ -62,13 +57,14 @@ class OwnerAnswerMakeNewCheckModel extends ChangeNotifier {
     } on FirebaseFunctionsException catch (e) {
       endingLoading();
       if (!context.mounted) return false;
-      // サーバーからのエラーサインを判別してダイアログを表示
+      // 修正ポイント1: サーバーエラーだけでなく、通信不通(unavailable)もここでキャッチされる場合がある
       _showErrorDialog(context, e.code, e.message);
       return false;
     } catch (e) {
       endingLoading();
       if (!context.mounted) return false;
-      _showErrorDialog(context, 'internal', e.toString());
+      // 修正ポイント2: OSレベルのオフラインエラー等をすべて日本語のタイムアウトダイアログへ誘導する
+      _showErrorDialog(context, 'deadline-exceeded');
       return false;
     }
   }
@@ -79,58 +75,32 @@ class OwnerAnswerMakeNewCheckModel extends ChangeNotifier {
 
     switch (errorCode) {
       case 'deadline-exceeded':
-      // 期限切れ、またはホストの手動終了時
+      case 'unavailable': // 修正ポイント3: 通信不通（オフライン）時もタイムアウトと同じ扱いにする
         dialog = OwnerTimeOverDialog();
-        break;
-      case 'resource-exhausted':
-      // 満員時
-        dialog = OwnerFinhandDialog(); // または満員専用のダイアログがあればそれ
-        break;
-      case 'not-found':
-      // 問題が削除された、または見つからない時
-      // もし DeleteDialog() が定義されていればそちらに変更してください
-        dialog = AlertDialog(title: Text("この問題は削除されました。"));
-        break;
-      default:
-        dialog = AlertDialog(
-          title: Text("エラー"),
-          content: Text(errorMessage ?? "予期せぬエラーが発生しました。"),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text("OK"))],
-        );
-        break;
-    }
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => dialog,
-    );
-  }
-}
-
-  /// Cloud Functionから返されたエラーコードに基づいて、適切なダイアログを表示する。
-  void _showErrorDialog(BuildContext context, String errorCode, [String? errorMessage]) {
-    Widget dialog;
-    String contentText = errorMessage ?? "詳細不明のエラーです。";
-
-    switch (errorCode) {
-      case 'deadline-exceeded':
-        dialog = TimeOverDialog();
         break;
       case 'aborted':
       case 'not-found':
       case 'already-exists':
       case 'resource-exhausted':
-        dialog = FinhandDialog();
+        dialog = OwnerFinhandDialog();
         break;
-      default: // 'internal' やその他の予期せぬエラー
+      default:
+      // 修正ポイント4: 予期せぬエラーでも英語をそのまま出さず、必ず日本語を添える
         dialog = AlertDialog(
-          title: Text("エラー ($errorCode)"),
-          content: SingleChildScrollView(child: Text(contentText)),
+          title: const Text(
+            "通信エラー",
+            style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.bold),
+          ),
+          content: const SingleChildScrollView(
+            child: Text(
+              "通信に失敗しました。電波の良い場所で再度お試しください。",
+              style: TextStyle(fontFamily: 'Murecho'),
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text("OK"),
+              child: const Text("OK"),
             ),
           ],
         );
@@ -143,6 +113,4 @@ class OwnerAnswerMakeNewCheckModel extends ChangeNotifier {
       builder: (_) => dialog,
     );
   }
-
-// --- 以下のプロパティとメソッドはすべて不要、かつ危険なので完全に削除しました ---
-
+}

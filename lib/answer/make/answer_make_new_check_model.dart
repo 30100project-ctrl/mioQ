@@ -2,14 +2,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:qganizer/stock/stock_event_page.dart'; // TimeOverDialog, FinhandDialogのため
 
-// ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
-// ★★★ これが、重複コードと古いロジックを完全に一掃した最終版です ★★★
-// ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
-
 class AnswerMakeNewCheckModel extends ChangeNotifier {
-
-  // ★★★★★【最終・完全修正】★★★★★
-  // 重複していたインスタンスを削除し、モデルの先頭で一度だけ宣言する
   final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
   bool isLoading = false;
 
@@ -23,35 +16,39 @@ class AnswerMakeNewCheckModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- このモデルに必要なのは、以下の2つのメソッドだけです ---
-
-  /// UIから呼び出される唯一の公開メソッド。
   /// サーバーサイドで安全に回答処理を実行する。
   Future<bool> attemptToAnswerQuiz({
     required BuildContext context,
     required String? myid,
     required String? roomid,
     required String? queid,
-    required dynamic list, // 回答データ
+    required dynamic list,
   }) async {
+    if (isLoading) return false;
     startLoading();
 
     try {
-      // 1. `list` の中身を、Cloud Functionsが確実に理解できる型のみで再構築する。
-      final List<Map<String, dynamic>> serializableAnswers = List<Map<String, dynamic>>.from(list as List)
-          .map((answer) {
-        // 安全な型のみを持つ新しいマップを作成する
-        return {
-          'id': answer['id'],
-          'type': answer['type'],
-          'vote': answer['vote'],
-          'guess': answer['guess'],
-          'title': answer['title'],
-        };
-      }).toList();
+      // 安全なデータ検証：Map型であることを確認しながら必要な5項目を抽出
+      final List<Map<String, dynamic>> serializableAnswers = [];
+      if (list is List) {
+        for (var item in list) {
+          if (item is Map) {
+            serializableAnswers.add({
+              'id': item['id']?.toString() ?? '',
+              'type': item['type']?.toString() ?? '',
+              'vote': item['vote'] ?? 0,
+              'guess': item['guess']?.toString() ?? '',
+              'title': item['title']?.toString() ?? '',
+            });
+          }
+        }
+      }
 
-      // 2. 'participateInQuiz' Cloud Functionを呼び出す。
-      final HttpsCallable callable = functions.httpsCallable('participateInQuiz');
+      final HttpsCallable callable = functions.httpsCallable(
+        'participateInQuiz',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 15)),
+      );
+
       await callable.call(<String, dynamic>{
         'ownerId': myid,
         'roomId': roomid,
@@ -59,32 +56,30 @@ class AnswerMakeNewCheckModel extends ChangeNotifier {
         'answers': serializableAnswers,
       });
 
-      // 3. サーバーでの処理が成功した場合
       endingLoading();
       return true;
 
     } on FirebaseFunctionsException catch (e) {
       endingLoading();
       if (!context.mounted) return false;
-      _showErrorDialog(context, e.code, e.message);
+      // OSレベルの通信不通やオフライン時は unavailable が投げられる
+      _showErrorDialog(context, e.code);
       return false;
-
     } catch (e) {
       endingLoading();
       if (!context.mounted) return false;
-      print("予期せぬエラーが発生しました: $e");
-      _showErrorDialog(context, 'internal', e.toString());
+      // タイムアウトやその他の予期せぬエラー
+      _showErrorDialog(context, 'deadline-exceeded');
       return false;
     }
   }
 
-  /// Cloud Functionから返されたエラーコードに基づいて、適切なダイアログを表示する。
-  void _showErrorDialog(BuildContext context, String errorCode, [String? errorMessage]) {
+  /// エラー内容を日本語の適切なダイアログに変換して表示する
+  void _showErrorDialog(BuildContext context, String errorCode) {
     Widget dialog;
-    String contentText = errorMessage ?? "詳細不明のエラーです。";
-
     switch (errorCode) {
       case 'deadline-exceeded':
+      case 'unavailable': // オフライン・通信切断時
         dialog = TimeOverDialog();
         break;
       case 'aborted':
@@ -93,14 +88,23 @@ class AnswerMakeNewCheckModel extends ChangeNotifier {
       case 'resource-exhausted':
         dialog = FinhandDialog();
         break;
-      default: // 'internal' やその他の予期せぬエラー
+      default:
+      // 想定外のエラーでも英語をそのまま出さず、親切な日本語を提示
         dialog = AlertDialog(
-          title: Text("エラー ($errorCode)"),
-          content: SingleChildScrollView(child: Text(contentText)),
+          title: const Text(
+            "通信エラー",
+            style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.bold),
+          ),
+          content: const SingleChildScrollView(
+            child: Text(
+              "通信に失敗しました。電波の良い場所で再度お試しください。",
+              style: TextStyle(fontFamily: 'Murecho'),
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text("OK"),
+              child: const Text("OK"),
             ),
           ],
         );
@@ -113,6 +117,4 @@ class AnswerMakeNewCheckModel extends ChangeNotifier {
       builder: (_) => dialog,
     );
   }
-
-// --- 以下のプロパティとメソッドはすべて不要、かつ危険なので完全に削除しました ---
 }

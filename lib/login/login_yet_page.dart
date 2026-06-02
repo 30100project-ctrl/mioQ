@@ -11,6 +11,15 @@ import 'package:qganizer/stock/stock_button_page.dart';
 import 'package:qganizer/stock/stock_text_page.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_native_timezone/flutter_native_timezone.dart';
+import 'package:timezone/timezone.dart' as tz;
+import 'package:qganizer/login/login_yet_model.dart';
+import 'package:qganizer/login/login_check_page.dart';
+
 class LoginYetPage extends StatefulWidget {
   @override
   State<LoginYetPage> createState() => _LoginYetPageState();
@@ -18,452 +27,270 @@ class LoginYetPage extends StatefulWidget {
 
 class _LoginYetPageState extends State<LoginYetPage> {
   final formKey = GlobalKey<FormState>();
-  var announce = '';
-  var checkname = '';
-  var checkbool = false;
-  var checkUid;
-  String? uid;
-
   late final List<String> _timezoneIds;
-  bool _isTimezoneInitialized = false;
+  bool _isInitialized = false;
 
   @override
   void initState() {
     super.initState();
-    // initStateでは同期処理だけを実行
     _timezoneIds = tz.timeZoneDatabase.locations.keys.toList();
   }
 
-  // Consumerの内側から呼び出される初期化メソッド
-  void _initializeTimezoneOnce(LoginYetModel model) {
-    // 既に初期化済みなら何もしない
-    if (_isTimezoneInitialized) return;
+  // 再試行ダイアログ
+  void _showRetryDialog(BuildContext context, String message, VoidCallback onRetry) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Murecho('通信エラー', 18),
+        content: Text(message, style: const TextStyle(fontFamily: 'Murecho')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('キャンセル')),
+          TextButton(onPressed: () { Navigator.pop(context); onRetry(); }, child: const Text('再試行')),
+        ],
+      ),
+    );
+  }
 
-    // 非同期処理を実行
+  void _initializeOnce(LoginYetModel model) {
+    if (_isInitialized) return;
+    _isInitialized = true;
     Future(() async {
+      await model.fetchToken();
       String deviceTimezone;
       try {
         deviceTimezone = await FlutterNativeTimezone.getLocalTimezone();
-        if (!_timezoneIds.contains(deviceTimezone)) {
-          deviceTimezone = 'Asia/Tokyo';
-        }
+        if (!_timezoneIds.contains(deviceTimezone)) deviceTimezone = 'Asia/Tokyo';
       } catch (e) {
-        print('Could not get timezone: $e');
         deviceTimezone = 'Asia/Tokyo';
       }
-
-      // 初期化が完了したことをマーク
-      _isTimezoneInitialized = true;
-
-      // モデルに初期値を設定（これによりUIが自動で更新される）
       model.setTimezone(deviceTimezone);
     });
   }
 
-  // ホイールピッカーを表示するダイアログ
   void _showTimezonePicker(BuildContext context, LoginYetModel model) {
     final initialIndex = _timezoneIds.indexOf(model.selectedTimezoneId ?? 'Asia/Tokyo');
-    final scrollController = FixedExtentScrollController(initialItem: initialIndex);
-
     showCupertinoModalPopup<void>(
       context: context,
-      builder: (BuildContext context) => Container(
-        height: 250,
-        padding: const EdgeInsets.only(top: 6.0),
-        color: CupertinoColors.systemBackground.resolveFrom(context),
-        child: SafeArea(
-          top: false,
-          child: CupertinoPicker(
-            magnification: 1.22,
-            itemExtent: 32.0,
-            scrollController: scrollController,
-            onSelectedItemChanged: (int selectedIndex) {
-              model.setTimezone(_timezoneIds[selectedIndex]);
-            },
-            children: List<Widget>.generate(_timezoneIds.length, (int index) {
-              return Center(child: Text(_timezoneIds[index], style: TextStyle(fontSize: 16)));
-            }),
-          ),
-        ),
+      builder: (context) => Container(
+        height: 250, color: CupertinoColors.systemBackground.resolveFrom(context),
+        child: SafeArea(top: false, child: CupertinoPicker(
+          magnification: 1.22, itemExtent: 32.0,
+          scrollController: FixedExtentScrollController(initialItem: initialIndex),
+          onSelectedItemChanged: (index) => model.setTimezone(_timezoneIds[index]),
+          children: _timezoneIds.map((id) => Center(child: Text(id, style: const TextStyle(fontSize: 16)))).toList(),
+        )),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    double _height = MediaQuery.of(context).size.height;
-    double _width = MediaQuery.of(context).size.width;
+    final _height = MediaQuery.of(context).size.height;
+    final _width = MediaQuery.of(context).size.width;
 
     return ChangeNotifierProvider<LoginYetModel>(
       create: (_) => LoginYetModel(),
       child: Scaffold(
         appBar: AppBar(
-            automaticallyImplyLeading: false,
-            elevation: 0,
-            backgroundColor: Colors.transparent,
-            title: Container(
-              width: _width * 0.15,
-              height: _height * 0.1,
-              child: Image.asset('images/qganizer_logo_simple.png', fit: BoxFit.contain),
-            ),
-            centerTitle: true),
-        body: Center(
-          child: Consumer<LoginYetModel>(
-            builder: (context, model, child) {
+          automaticallyImplyLeading: false, elevation: 0, backgroundColor: Colors.transparent,
+          title: SizedBox(width: _width * 0.15, height: _height * 0.1, child: Image.asset('images/qganizer_logo_simple.png', fit: BoxFit.contain)),
+          centerTitle: true,
+        ),
+        body: Consumer<LoginYetModel>(builder: (context, model, child) {
+          _initializeOnce(model);
+          return SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Form(
+              key: formKey,
+              child: Column(
+                children: [
+                  _buildInputLabel('名前', _width),
+                  StockTextField(height: _height * 0.1, cursorColor: 1, controller: model.usernameController, hintText: '20文字以内で入力', maxlength: 20, errorMassege: '名前を入力してください'),
 
-              // ★★★★★★★★★★ これが解決策です ★★★★★★★★★★
-              // Consumerの内側（Providerの内側）で、一度だけ初期化処理を呼び出す
-              _initializeTimezoneOnce(model);
+                  _buildInputLabel('メールアドレス', _width),
+                  StockTextField(height: _height * 0.1, cursorColor: 1, controller: model.emailController, hintText: '有効なメールアドレスを入力', maxlength: null, errorMassege: 'メールアドレスを入力してください'),
 
-              return SingleChildScrollView(
-                child: Form(
-                  key: formKey,
-                  child: Column(
+                  // --- ユーザーネーム入力・確認セクション 全文 ---
+
+                  Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
-                      //名前
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          Row(
-                            children: [
-                              SizedBox(width: _width * 0.025),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text('名前',
-                                    style: TextStyle(
-                                        fontFamily: 'Murecho',
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 18)),
-                              ),
-                            ],
+                      Row(
+                        children: [
+                          SizedBox(width: _width * 0.025),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text('ユーザーネーム',
+                                style: TextStyle(
+                                    fontFamily: 'Murecho',
+                                    fontWeight: FontWeight.w400,
+                                    fontSize: 18)),
                           ),
-                          SizedBox(height: _height * 0.01),
-                          StockTextField(
-                              height: _height * 0.1,
-                              cursorColor: 1,
-                              controller: model.usernameController,
-                              hintText: '20文字以内で入力',
-                              maxlength: 20,
-                              errorMassege: 'ユーザーネームを入力してください')
                         ],
                       ),
-                      //メールアドレス
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          Row(
-                            children: [
-                              SizedBox(width: _width * 0.025),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text('メールアドレス',
-                                    style: TextStyle(
-                                        fontFamily: 'Murecho',
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 18)),
-                              ),
-                            ],
+                      SizedBox(height: _height * 0.01),
+                      SizedBox(
+                        width: _width * 0.95,
+                        child: TextFormField(
+                          validator: (value) {
+                            if (value == null || value.isEmpty) {
+                              return '';
+                            } else if (value.length < 6) {
+                              return '6文字以上で入力してください';
+                            }
+                            // モデル内の最新のチェック状態を確認
+                            if (model.lastCheckedName != value) {
+                              return '使用可能なユーザーネームか確認してください';
+                            } else if (model.isUsernameAvailable == false) {
+                              return '使用されていないユーザーネームを入力してください';
+                            }
+                            return null;
+                          },
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]'))
+                          ],
+                          cursorColor: const Color.fromRGBO(190, 2, 255, 1),
+                          maxLength: 15,
+                          controller: model.idController,
+                          onChanged: (text) {
+                            // 入力が変わったことをモデルに通知し、ボタンを有効化
+                            model.onUsernameChanged(text);
+                          },
+                          decoration: InputDecoration(
+                            focusedBorder: const OutlineInputBorder(
+                                borderSide: BorderSide(color: Color.fromRGBO(190, 2, 255, 1))),
+                            hintText: '6文字以上１５文字以内　半角英数字のみ',
+                            hintStyle: const TextStyle(color: Colors.black38),
+                            border: const OutlineInputBorder(),
                           ),
-                          SizedBox(height: _height * 0.01),
-                          StockTextField(
-                              height: _height * 0.1,
-                              cursorColor: 1,
-                              controller: model.emailController,
-                              hintText: '有効なメールアドレスを入力',
-                              maxlength: null,
-                              errorMassege: 'メールアドレスを入力してください'),
-                        ],
-                      ),
-                      //ユーザーネーム
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          Row(
-                            children: [
-                              SizedBox(width: _width * 0.025),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text('ユーザーネーム',
-                                    style: TextStyle(
-                                        fontFamily: 'Murecho',
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 18)),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: _height * 0.01),
-                          SizedBox(
-                            width: _width * 0.95,
-                            child: TextFormField(
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return '';
-                                } else if (value.length < 6) {
-                                  return '6文字以上で入力してください';
-                                } else if (checkUid == null) {
-                                  return '使用可能なユーザーネームか確認してください';
-                                } else if (checkUid == true) {
-                                  return '使用されていないユーザーネームを入力してください';
-                                }
-                                return null;
-                              },
-                              inputFormatters: [
-                                FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]'))
-                              ],
-                              cursorColor: Color.fromRGBO(190, 2, 255, 1),
-                              maxLength: 15,
-                              controller: model.idController,
-                              onChanged: (text) {
-                                setState(() {
-                                  model.setUsername(text);
-                                });
-                              },
-                              decoration: InputDecoration(
-                                focusedBorder: OutlineInputBorder(
-                                    borderSide: BorderSide(color: Color.fromRGBO(190, 2, 255, 1))),
-                                hintText: '6文字以上１５文字以内　半角英数字のみ',
-                                hintStyle: TextStyle(color: Colors.black38),
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                          Visibility(
-                            visible: checkUid == true,
-                            child: Column(
-                              children: [
-                                Align(
-                                  alignment: Alignment.center,
-                                  child: Text('このユーザーネームは既に使用されています',
-                                      style: TextStyle(
-                                          fontFamily: 'Murecho',
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: 13,
-                                          color: Colors.red)),
-                                ),
-                                SizedBox(height: _height * 0.02)
-                              ],
-                            ),
-                          ),
-                          Visibility(
-                            visible: checkUid == false && checkname != '',
-                            child: Column(
-                              children: [
-                                Align(
-                                  alignment: Alignment.center,
-                                  child: Text('使用可能なユーザーネームです',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                          fontFamily: 'Murecho',
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: 13,
-                                          color: Colors.green)),
-                                ),
-                                SizedBox(height: _height * 0.02)
-                              ],
-                            ),
-                          ),
-                          ElevatedButton(
-                            onPressed: model.idController.text == checkname
-                                ? null
-                                : () async {
-                              setState(() {
-                                checkname = model.idController.text;
-                              });
-                              final snapshot = await FirebaseFirestore.instance
-                                  .collection('usersList')
-                                  .doc(checkname)
-                                  .get();
-                              if (!snapshot.exists) {
-                                setState(() {
-                                  checkUid = false;
-                                });
-                              } else {
-                                setState(() {
-                                  checkUid = true;
-                                });
-                              }
-                            },
-                            child: Murecho('使用可能か確認', 30),
-                            style: MainColorButtonStyle(_width * 0.75, _height * 0.07),
-                          )
-                        ],
-                      ),
-                      //パスワード
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          Row(
-                            children: [
-                              SizedBox(width: _width * 0.025),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text('パスワード',
-                                    style: TextStyle(
-                                        fontFamily: 'Murecho',
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 18)),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: _height * 0.01),
-                          StockPasswordField(
-                              cursorColor: 1,
-                              controller: model.passwordController,
-                              hintText: '英大文字、英小文字、数字の組み合わせで8文字以上',
-                              maxlength: 20,
-                              regExp: r'[a-zA-Z0-9]',
-                              height: _height * 0.1,
-                              isDisplay: true),
-                        ],
-                      ),
-                      //パスワードの再入力
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          Row(
-                            children: [
-                              SizedBox(width: _width * 0.025),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text('再度パスワードを入力',
-                                    style: TextStyle(
-                                        fontFamily: 'Murecho',
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 18)),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: _height * 0.01),
-                          StockPasswordField(
-                              cursorColor: 1,
-                              controller: model.rePasswordController,
-                              hintText: '英大文字、英小文字、数字の組み合わせで8文字以上',
-                              maxlength: 20,
-                              regExp: r'[a-zA-Z0-9]',
-                              height: _height * 0.1,
-                              isDisplay: true),
-                        ],
-                      ),
-                      //アナウンス
-                      Visibility(
-                        visible: announce != '',
-                        child: Align(
-                          alignment: Alignment.center,
-                          child: Text(announce,
-                              style: TextStyle(
-                                  fontFamily: 'Murecho',
-                                  fontWeight: FontWeight.w400,
-                                  fontSize: 13,
-                                  color: Colors.red)),
                         ),
                       ),
-                      SizedBox(height: _height * 0.02),
-                      //----ここがtimezone設定スペース----
-                      Column(
-                        children: [
-                          Row(
-                            children: [
-                              SizedBox(width: _width * 0.025),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text('タイムゾーン',
-                                    style: TextStyle(
-                                        fontFamily: 'Murecho',
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 18)),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: _height * 0.01),
-                          GestureDetector(
-                            onTap: () {
-                              // 初期化が完了しているか、モデルに値があればピッカーを開く
-                              if (model.selectedTimezoneId != null) {
-                                _showTimezonePicker(context, model);
-                              }
-                            },
-                            child: Container(
-                              width: _width * 0.95,
-                              height: _height * 0.07,
-                              padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                              decoration: BoxDecoration(
-                                  border: Border.all(color: Colors.grey),
-                                  borderRadius: BorderRadius.circular(4.0)),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(model.selectedTimezoneId ?? 'タイムゾーンを読み込み中...',
-                                      style: TextStyle(fontSize: 16)),
-                                  Icon(Icons.arrow_drop_down, color: Colors.grey),
-                                ],
-                              ),
+                      Visibility(
+                        visible: model.lastCheckedName == model.idController.text && model.checkUid == true,
+                        child: Column(
+                          children: [
+                            const Align(
+                              alignment: Alignment.center,
+                              child: Text('このユーザーネームは既に使用されています',
+                                  style: TextStyle(fontFamily: 'Murecho', fontSize: 13, color: Colors.red)),
                             ),
-                          ),
-                          SizedBox(height: _height * 0.02),
-                        ],
+                            SizedBox(height: _height * 0.02)
+                          ],
+                        ),
                       ),
-                      //２つバージョン
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ElevatedButton(
-                              child:
-                              Align(alignment: Alignment(0, -0.2), child: Murecho('戻る', 20)),
-                              onPressed: () {
-                                Navigator.of(context).pop();
-                              },
-                              style: BlackButtonStyle(_width * 0.45, _height * 0.07)),
-                          SizedBox(width: _width * 0.02),
-                          ElevatedButton(
-                              child: Align(
-                                  alignment: Alignment(0, -0.2), child: Murecho('確認する', 20)),
-                              onPressed: () async {
-                                if (formKey.currentState?.validate() != true) {
-                                  return;
-                                }
-                                if (model.passwordController.text !=
-                                    model.rePasswordController.text) {
-                                  setState(() {
-                                    announce = 'パスワードが一致しません';
-                                  });
-                                  return;
-                                }
-                                if (model.selectedTimezoneId == null) {
-                                  setState(() {
-                                    announce = 'タイムゾーンの読み込みが完了するまでお待ちください。';
-                                  });
-                                  return;
-                                }
 
-                                setState(() {
-                                  announce = '';
-                                });
-                                model.signup();
-
-                                await pushScreen<dynamic>(
-                                  context,
-                                  screen: LoginCheckPage(
-                                    password: model.passwordController.text,
-                                    email: model.emailController.text,
-                                    username: model.idController.text,
-                                    name: model.usernameController.text,
-                                    selectedTimeZoneId: model.selectedTimezoneId!,
-                                  ),
-                                  withNavBar: false,
-                                );
-                              },
-                              style: MainColorButtonStyle(_width * 0.45, _height * 0.07)),
-                        ],
+// 成功表示：使用可能（checkUidがfalse かつ チェック済み）
+                      Visibility(
+                        visible: model.lastCheckedName == model.idController.text && model.checkUid == false && model.lastCheckedName != '',
+                        child: Column(
+                          children: [
+                            const Align(
+                              alignment: Alignment.center,
+                              child: Text('使用可能なユーザーネームです',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontFamily: 'Murecho', fontSize: 13, color: Colors.green)),
+                            ),
+                            SizedBox(height: _height * 0.02)
+                          ],
+                        ),
                       ),
-                      SizedBox(height: _height * 0.05),
+
+                      ElevatedButton(
+                        // 「今の入力が前回のチェック結果と違う」時だけボタンを押せるようにする
+                        // これにより、結果が出た直後の「無意味な連打」は防がれ、1文字でも変えれば即座に復活します
+                        onPressed: (model.isLoading || model.idController.text == model.lastCheckedName)
+                            ? null
+                            : () async {
+                          final error = await model.checkUsernameDuplicate();
+                          if (error != null) {
+                            _showRetryDialog(context, error, () => model.checkUsernameDuplicate());
+                          }
+                        },
+                        style: MainColorButtonStyle(_width * 0.75, _height * 0.07),
+                        child: model.isLoading
+                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            : Murecho('使用可能か確認', 30),
+                      )
                     ],
                   ),
-                ),
-              );
-            },
-          ),
-        ),
+
+                  _buildInputLabel('パスワード', _width),
+                  StockPasswordField(cursorColor: 1, controller: model.passwordController, hintText: '8文字以上', maxlength: 20, regExp: r'[a-zA-Z0-9]', height: _height * 0.1, isDisplay: true),
+
+                  _buildInputLabel('再度パスワードを入力', _width),
+                  StockPasswordField(cursorColor: 1, controller: model.rePasswordController, hintText: '8文字以上', maxlength: 20, regExp: r'[a-zA-Z0-9]', height: _height * 0.1, isDisplay: true),
+
+                  _buildInputLabel('タイムゾーン', _width),
+                  GestureDetector(
+                    onTap: () => _showTimezonePicker(context, model),
+                    child: Container(
+                      width: _width * 0.95, height: _height * 0.07,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(border: Border.all(color: Colors.grey), borderRadius: BorderRadius.circular(4)),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(child: Text(model.selectedTimezoneId ?? '読み込み中...', style: const TextStyle(fontSize: 16), overflow: TextOverflow.ellipsis)),
+                          const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // 下部ボタンRow（Expanded補強版）
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.pop(context),
+                          style: BlackButtonStyle(double.infinity, _height * 0.07),
+                          child: Murecho('戻る', 20),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: (model.isLoading || model.selectedTimezoneId == null) ? null : () async {
+                            if (formKey.currentState?.validate() != true) return;
+                            if (!model.isPasswordMatched()) {
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('パスワードが一致しません')));
+                              return;
+                            }
+                            await model.signup(); // 内部データを確定
+                            pushScreen<dynamic>(context, screen: LoginCheckPage(
+                              password: model.passwordController.text,
+                              email: model.emailController.text,
+                              username: model.idController.text,
+                              name: model.usernameController.text,
+                              selectedTimeZoneId: model.selectedTimezoneId!,
+                            ), withNavBar: false);
+                          },
+                          style: MainColorButtonStyle(double.infinity, _height * 0.07),
+                          child: Murecho('確認する', 20),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 50),
+                ],
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  // ラベル用の共通メソッド（はみ出し防止）
+  Widget _buildInputLabel(String label, double width) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          SizedBox(width: width * 0.025),
+          Flexible(child: Text(label, style: const TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 18))),
+        ],
       ),
     );
   }

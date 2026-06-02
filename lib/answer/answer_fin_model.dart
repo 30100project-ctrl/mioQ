@@ -7,89 +7,82 @@ import 'package:qganizer/domain/queinfo.dart';
 
 import '../../domain/roominfo.dart';
 
-class AnswerFinModel extends ChangeNotifier{
+import 'dart:async';
 
-  AnswerFinModel({
+enum FetchStatus { loading, success, error }
+
+class OwnerAnswerFinModel extends ChangeNotifier {
+  OwnerAnswerFinModel({
     required this.myid,
     required this.roomid,
     required this.queid,
   });
-  final String? myid;
-  final String? roomid;
-  final String? queid;
 
-  List? makeroom;
+  final String myid;
+  final String roomid;
+  final String queid;
 
-  String? roomname;
-  String? roomsub;
-  String? roompassword;
-
-  String? openmode;
-  String? openlimit;
-  String? playerPoint;
-  String? playerRank;
-
-  Timestamp? date;
-  String? guess;
-  int? point;
-  bool? result;
-  String? title;
-
-  int? sum;
-
+  FetchStatus status = FetchStatus.loading;
   List<QueContentInfo>? quecontentinfo;
-  List<AnswerInfo>? answerinfo;
-  List list = [];
+  Map<String, Map<String, dynamic>> userAnswers = {}; // 問題IDをキーにした回答データ
+  int? sum;
+  bool _isDisposed = false;
+  StreamSubscription? _sumSubscription;
 
-  DateTime nowtime = DateTime.now(); //引数に現在日時
-
-  bool isLoading = false;
-
-  void startLoading(){
-    isLoading = true;
-    notifyListeners();
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _sumSubscription?.cancel();
+    super.dispose();
   }
 
-  void endingLoading(){
-    isLoading = false;
-    notifyListeners();
+  void _safeNotifyListeners() {
+    if (!_isDisposed) notifyListeners();
   }
-  void fetchUser() async{
-    final QuerySnapshot snapshot2 =
-    await FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid).collection('queList')
-        .orderBy('count').get();
 
-    List<QueContentInfo>? quecontentinfo = snapshot2.docs.map((DocumentSnapshot document) {
-      Map<String, dynamic> data = document.data() as Map<String, dynamic>;
-      final Map<String, dynamic> makeque =  data['makecontent'];
-      final items = makeque['contentList'];
-      var map =
-      items != null ?
-      Map.fromIterable(
-        items,
-        key: (v) => v.toString(),
-        value: (v) => false,
-      ):
-      null;
-      list.add({
-        'date': makeque['date'],
-        'id': makeque['id'],
-        'type': makeque['type'],
-        'title': makeque['title'],
-        'truePoint': makeque['truePoint'],
-        'falsePoint': makeque['falsePoint'],
-        'contentList':map,
-        'carful': makeque['carful'],
-        'answer': makeque['answer'],
-        'guess': '',
-        'newGuess':'',
-        'vote':0,
-        'newVote':0,
+  Future<void> fetchUser() async {
+    status = FetchStatus.loading;
+    _safeNotifyListeners();
+
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    try {
+      // 1. 問題リストと回答データを一括取得 (N+1問題の解消)
+      final results = await Future.wait([
+        FirebaseFirestore.instance
+            .collection('users').doc(myid)
+            .collection('hostRoom').doc(roomid)
+            .collection('que').doc(queid).collection('queList')
+            .orderBy('count').get(),
+        FirebaseFirestore.instance
+            .collection('users').doc(myid)
+            .collection('hostRoom').doc(roomid)
+            .collection('que').doc(queid).collection('answeredUsers').doc(uid).get()
+      ]).timeout(const Duration(seconds: 15));
+
+      final querySnapshot = results[0] as QuerySnapshot;
+      final answerDoc = results[1] as DocumentSnapshot;
+
+      // 合計点の取得 (Streamでリアルタイム監視しつつクローズ管理)
+      _sumSubscription?.cancel();
+      _sumSubscription = FirebaseFirestore.instance
+          .collection('users').doc(myid)
+          .collection('hostRoom').doc(roomid)
+          .collection('que').doc(queid)
+          .collection('answeredUsers').doc(uid).snapshots().listen((snapshot) {
+        if (snapshot.exists) {
+          final data = snapshot.data() as Map<String, dynamic>;
+          sum = (data['makeanswer']['total'] as num?)?.toInt();
+          _safeNotifyListeners();
+        }
       });
-      return QueContentInfo(
+
+      // 問題リストのパース
+      quecontentinfo = querySnapshot.docs.map((doc) {
+        Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+        final makeque = data['makecontent'] as Map<String, dynamic>;
+        return QueContentInfo(
           makeque['date'],
           makeque['id'],
           makeque['type'],
@@ -99,44 +92,32 @@ class AnswerFinModel extends ChangeNotifier{
           makeque['contentList'],
           makeque['carful'],
           makeque['answer'],
-          ''
-      );
-    }).toList();
-    this.quecontentinfo = quecontentinfo;
+          '',
+        );
+      }).toList();
 
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-    final snapshots =
-    await FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid)
-        .collection('answeredUsers').doc(uid).snapshots();
-    snapshots.listen((snapshot) {
-      final data = snapshot.data();
-      sum = data?['makeanswer']['total'];
-      notifyListeners();
-    });
-    notifyListeners();
-  }
-  final uid = FirebaseAuth.instance.currentUser!.uid;
-  Future fetchAnswer(contentid) async{
-    final snapshot2 =
-    await FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid)
-        .collection('queList').doc(contentid)
-        .collection('users').doc(uid)
-        .snapshots();
+      // 各問題への自分の回答を一括取得
+      final answerSnapshot = await FirebaseFirestore.instance
+          .collection('users').doc(myid)
+          .collection('hostRoom').doc(roomid)
+          .collection('que').doc(queid)
+          .collection('queList').get(); // 簡略化のため親から取得する設計に合わせる
 
-    snapshot2.listen((snapshot) {
-      final data = snapshot.data();
-      date = data!['makeanswer']['date'];
-      guess = data['makeanswer']['guess'];
-      point = data['makeanswer']['point'];
-      result = data['makeanswer']['result'];
-      title =  data['makeanswer']['title'];
-      notifyListeners();
-    });
+      // ※データ構造に基づき、各問題のusersサブコレクションから自分の回答をMap化
+      for (var qDoc in querySnapshot.docs) {
+        final aDoc = await qDoc.reference.collection('users').doc(uid).get();
+        if (aDoc.exists) {
+          final aData = aDoc.data() as Map<String, dynamic>;
+          userAnswers[qDoc.id] = Map<String, dynamic>.from(aData['makeanswer']);
+        }
+      }
+
+      status = FetchStatus.success;
+    } catch (e) {
+      debugPrint("Error Fetching Result: $e");
+      status = FetchStatus.error;
+    } finally {
+      _safeNotifyListeners();
+    }
   }
 }

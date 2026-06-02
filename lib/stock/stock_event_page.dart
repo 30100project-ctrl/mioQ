@@ -64,6 +64,23 @@ class StockEventPage extends StatelessWidget {
   }
 }
 
+void _showErrorDialog(BuildContext context) {
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('通信エラー', style: TextStyle(fontFamily: 'Murecho')),
+      content: const Text('サーバーとの通信に失敗しました。電波の良い環境で再度お試しください。',
+          style: TextStyle(fontFamily: 'Murecho')),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('了解'),
+        ),
+      ],
+    ),
+  );
+}
+
 //ルームイベント
 class RoomEvent extends StatelessWidget {
 
@@ -8161,132 +8178,72 @@ class _QueSaveRemoveDialogState extends State<QueSaveRemoveDialog> {
 }
 
 //キューフィンハンドダイアログ
-class QueFinhandDialog extends StatefulWidget{
-  QueFinhandDialog({super.key,
-    required this.myid,
-    required this.roomid,
-    required this.queid,
-    required this.title,
-    required this.myname,
-  });
-
-  final String? myid;
-  final String? roomid;
-  final String? queid;
-  final String? title;
-  final String? myname;
-
+class QueFinhandDialog extends StatefulWidget {
+  QueFinhandDialog({super.key, required this.myid, required this.roomid, required this.queid, required this.title, required this.myname});
+  final String? myid, roomid, queid, title, myname;
   @override
   State<QueFinhandDialog> createState() => _QueFinhandDialogState();
 }
+
 class _QueFinhandDialogState extends State<QueFinhandDialog> {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<OwnerCheckModel>(
-      create: (_) => OwnerCheckModel(
-          myid: widget.myid,
-          roomid: widget.roomid,
-          queid: widget.queid,
-          myname: widget.myname,
-          title: widget.title),
-      child: Consumer<OwnerCheckModel>(
-          builder:  (context, model, child) {
-            return Stack(
-              children: [
-                AlertDialog(
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        textAlign: TextAlign.left,
-                        'イベント：\n"${widget.title}"\nの回答期間を終了します。'
-                            '\n'
-                            '\nよろしいですか？',
-                        style: TextStyle(
-                          fontFamily: 'Murecho',//カスタムフォント
-                          fontWeight: FontWeight.w400,
-                          fontSize: 20,
+      create: (_) => OwnerCheckModel(myid: widget.myid, roomid: widget.roomid, queid: widget.queid, myname: widget.myname, title: widget.title),
+      child: Consumer<OwnerCheckModel>(builder: (context, model, child) {
+        return Stack(
+          children: [
+            AlertDialog(
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('イベント：\n"${widget.title}"\nの回答期間を終了します。\n\nよろしいですか？',
+                        textAlign: TextAlign.left, style: const TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 20)),
+                    const SizedBox(height: 50),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        GestureDetector(
+                          onTap: model.isLoading ? null : () => Navigator.pop(context),
+                          child: Text('いいえ', style: TextStyle(fontFamily: 'Murecho', fontSize: 25, color: model.isLoading ? Colors.grey : Colors.black)),
                         ),
-                      ),
-                      SizedBox(
-                        height: 50,
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 20,
-                          ),
-                          GestureDetector(
-                            child: Text(
-                              textAlign: TextAlign.left,
-                              'いいえ',
-                              style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
-                                fontWeight: FontWeight.w400,
-                                fontSize: 25,
-                              ),
-                            ),
-                            onTap: () {
-                              Navigator.pop(context);
-                            },
-                          ),
-                          Expanded(
-                            child: SizedBox(
-                            ),
-                          ),
-                          GestureDetector(
-                            child: Text(
-                              textAlign: TextAlign.left,
-                              'はい',
-                              style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
-                                fontWeight: FontWeight.w400,
-                                fontSize: 25,
-                              ),
-                            ),
-                            onTap: () async {
-                              model.startLoading();
-                              model.finishBool = true;
-                              try{
-                                await model.finhand();
-                                await model.makemessage();
-                              }finally{
-                                await model.endingLoading();
-                                model.finishBool = false;
-                                final snackBar = SnackBar(
-                                  backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                  content: Text('イベント：\n${widget.title}\nの回答期間を\n終了しました。'),
-                                );
-                                ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                              }
+                        const Spacer(),
+                        GestureDetector(
+                          onTap: model.isLoading ? null : () async {
+                            model.startLoading();
+                            model.finishBool = true;
+                            try {
+                              await model.finhand().timeout(const Duration(seconds: 15));
+                              await model.makemessage().timeout(const Duration(seconds: 20));
+                              if (!mounted) return;
                               Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                            },
-                          ),
-                          SizedBox(
-                            width: 20,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                if(model.isLoading)
-                  Container(
-                    color: Colors.black38,
-                    child: Center(
-                      child: CircularProgressIndicator(),
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
+                                content: Text('イベント：\n${widget.title}\nの回答期間を\n終了しました。'),
+                              ));
+                            } catch (e) {
+                              if (mounted) _showErrorDialog(context);
+                            } finally {
+                              model.endingLoading();
+                              model.finishBool = false;
+                            }
+                          },
+                          child: Text('はい', style: TextStyle(fontFamily: 'Murecho', fontSize: 25, color: model.isLoading ? Colors.grey : Colors.black)),
+                        ),
+                      ],
                     ),
-                  ),
-              ],
-            );
-          }
-      ),
+                  ],
+                ),
+              ),
+            ),
+            if (model.isLoading) Container(color: Colors.black38, child: const Center(child: CircularProgressIndicator())),
+          ],
+        );
+      }),
     );
   }
 }
-
 //キュータイムセットキャンセルダイアログ
 class QueTimesetCancelDialog extends StatefulWidget{
   QueTimesetCancelDialog({super.key,
@@ -9323,6 +9280,7 @@ class _QueMakeSelectDialogState extends State<QueMakeSelectDialog> {
 
 class QueAnswerDialog extends StatefulWidget{
   QueAnswerDialog({
+    super.key,
     required this.title,
     required this.peopleLimit,
     required this.startTime,
@@ -9333,301 +9291,34 @@ class QueAnswerDialog extends StatefulWidget{
     required this.queid,
   });
 
-  String? title;
-  int? peopleLimit;
-  Timestamp? startTime;
-  Timestamp? timeLimit;
-  String? myid;
-  String? roomid;
-  String? queid;
-  var list;
+  final String? title;
+  final int? peopleLimit;
+  final Timestamp? startTime;
+  final Timestamp? timeLimit;
+  final String? myid;
+  final String? roomid;
+  final String? queid;
+  final dynamic list;
 
   @override
   State<QueAnswerDialog> createState() => _QueAnswerDialogState();
 }
+
 class _QueAnswerDialogState extends State<QueAnswerDialog> {
   @override
   Widget build(BuildContext context) {
-
     return ChangeNotifierProvider<AnswerMakeNewCheckModel>(
       create: (_) => AnswerMakeNewCheckModel(),
-      child:  Consumer<AnswerMakeNewCheckModel>(
-        builder: (context, model, child)  {
-          return Stack(
-            children: [
-              AlertDialog(
-                title: Text(
-                  textAlign: TextAlign.center,
-                  '回答期間中は\n'
-                      '編集可能です。',
-                  style: TextStyle(
-                    fontFamily: 'Murecho',//カスタムフォント
-                    fontWeight: FontWeight.w400,
-                    fontSize: 20,
-                  ),
-                ),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      textAlign: TextAlign.left,
-                      'イベント:\n'
-                          '"${widget.title}"\nに回答しますか？',
-                      style: TextStyle(
-                        fontFamily: 'Murecho',//カスタムフォント
-                        fontWeight: FontWeight.w400,
-                        fontSize: 20,
-                      ),
-                    ),
-                    SizedBox(
-                      height: 50,
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 20,
-                        ),
-                        GestureDetector(
-                          child: Text(
-                            textAlign: TextAlign.left,
-                            'いいえ',
-                            style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
-                              fontWeight: FontWeight.w400,
-                              fontSize: 25,
-                            ),
-                          ),
-                          onTap: () {
-                            Navigator.pop(context);
-                          },
-                        ),
-                        Expanded(
-                          child: SizedBox(
-                          ),
-                        ),
-                        GestureDetector(
-                          child: Text(
-                            textAlign: TextAlign.left,
-                            'はい',
-                            style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
-                              fontWeight: FontWeight.w400,
-                              fontSize: 25,
-                            ),
-                          ),
-                          // onTap: () async{
-                          //   model.myid = widget.myid;
-                          //   model.roomid = widget.roomid;
-                          //   model.queid = widget.queid;
-                          //   model.ownerCheck();
-                          //   model.startLoading();
-                          //   model.fetchPushId();
-                          //   model.gudgefinhand(
-                          //       widget.myid,widget.roomid,widget.queid);
-                          //   nowtime = DateTime.now();
-                          //   if(nowtime.isBefore(e!) == false &&
-                          //       widget.startTime != widget.timeLimit ||
-                          //       model.finhand == true){
-                          //     showDialog<void>(
-                          //         context: context,
-                          //         barrierDismissible: false,
-                          //         builder: (_) {
-                          //           return
-                          //             FinhandDialog(
-                          //             );
-                          //         });
-                          //   }
-                          //   else if(model.delete == true){
-                          //     showDialog<void>(
-                          //         context: context,
-                          //         barrierDismissible: false,
-                          //         builder: (_) {
-                          //           return
-                          //             DeleteDialog(
-                          //             );
-                          //         });
-                          //   }else{
-                          //     if(widget.timeLimit == widget.startTime){
-                          //       model.startLoading();
-                          //       try{
-                          //         //ここにモデルに入る何かを入力
-                          //         model.peopleLimit = widget.peopleLimit;
-                          //         model.guessList = widget.list;
-                          //         model.title = widget.title;
-                          //         await model.makeanswer(widget.startTime!,
-                          //             widget.timeLimit!);
-                          //         await model.addplaylist(widget.myid);
-                          //       }finally{
-                          //         model.endingLoading();
-                          //         if(model.owner == true){
-                          //           Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                          //         }else if(model.owner == false){
-                          //           Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
-                          //         }
-                          //         final snackBar = SnackBar(
-                          //           backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                          //           content: Text('キュー：\n'
-                          //               '"${widget.title}"を\n回答しました'),
-                          //         );
-                          //         ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                          //       }
-                          //     }else{
-                          //       if(nowtime.isBefore(e!) == false){
-                          //         showDialog<void>(
-                          //             context: context,
-                          //             barrierDismissible: false,
-                          //             builder: (_) {
-                          //               return
-                          //                 TimeOverDialog(
-                          //                   owner: model.owner,
-                          //                 );
-                          //             });
-                          //       }else if(nowtime.isBefore(e!) == true){
-                          //         await model.finalTimeGudge1(widget.timeLimit!);
-                          //         if(model.finalGudgeBool == false){
-                          //           showDialog<void>(
-                          //               context: context,
-                          //               barrierDismissible: false,
-                          //               builder: (_) {
-                          //                 return
-                          //                   TimeOverDialog(
-                          //                     owner: model.owner,
-                          //                   );
-                          //               });
-                          //         }else{
-                          //           model.startLoading();
-                          //           try{
-                          //             //ここにモデルに入る何かを入力
-                          //             model.peopleLimit = widget.peopleLimit;
-                          //             model.myid = widget.myid;
-                          //             model.roomid = widget.roomid;
-                          //             model.queid = widget.queid;
-                          //             model.guessList = widget.list;
-                          //             model.title = widget.title;
-                          //             model.fetchPushId();
-                          //             model.makeanswer(widget.startTime!,
-                          //                 widget.timeLimit!);
-                          //             Duration age = e.difference(DateTime.now());
-                          //             Future.delayed(age,() async {
-                          //               await model.deleteCheck();
-                          //               if(model.deleteCheckBool == false){
-                          //                 await model.scheduledNotification2(
-                          //                     e.year, e.month, e.day, e.hour, e.minute, widget.title!);
-                          //               }
-                          //             });
-                          //           }finally{
-                          //             model.endingLoading();
-                          //             if(model.owner == true){
-                          //               Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                          //             }else if(model.owner == false){
-                          //               Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
-                          //             }
-                          //             final snackBar = SnackBar(
-                          //               backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                          //               content: Text('回答しました'),
-                          //             );
-                          //             ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                          //           }
-                          //         }
-                          //       }
-                          //     }
-                          //   }
-                          // },]
-                          onTap: () async {
-                            final dialogContext = context;
-                            final model = Provider.of<AnswerMakeNewCheckModel>(context, listen: false);
-
-                            // サーバーにすべての処理を任せる
-                            bool success = await model.attemptToAnswerQuiz(
-                              context: dialogContext,
-                              myid: widget.myid,
-                              roomid: widget.roomid,
-                              queid: widget.queid,
-                              list: widget.list, // ★ 回答データを渡す
-                              // peopleLimit, startTime, timeLimitはもはや不要
-                            );
-
-                            if (!mounted) return;
-
-                            if (success) {
-                              // 成功した場合の処理
-                              Navigator.of(dialogContext).pop();
-                              Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                    content: Text('イベント：「${widget.title}」に回答しました'),
-                                  )
-                              );
-                            }
-                            // 失敗した場合は、model内でダイアログが表示される
-                          },
-                        ),
-                        SizedBox(
-                          width: 20,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if(model.isLoading)
-                Container(
-                  color: Colors.black38,
-                  child: Center(
-                    child: CircularProgressIndicator(),
-                  ),
-                ),
-            ],
-          );
-        }
-      ),
-    );
-  }
-}
-class OwnerQueAnswerDialog extends StatefulWidget{
-  OwnerQueAnswerDialog({
-    required this.title,
-    required this.peopleLimit,
-    required this.startTime,
-    required this.timeLimit,
-    required this.list,
-    required this.myid,
-    required this.roomid,
-    required this.queid,
-  });
-
-  String? title;
-  int? peopleLimit;
-  Timestamp? startTime;
-  Timestamp? timeLimit;
-  String? myid;
-  String? roomid;
-  String? queid;
-  var list;
-
-  @override
-  State<OwnerQueAnswerDialog> createState() => _OwnerQueAnswerDialogState();
-}
-class _OwnerQueAnswerDialogState extends State<OwnerQueAnswerDialog> {
-  @override
-  Widget build(BuildContext context) {
-
-    return ChangeNotifierProvider<OwnerAnswerMakeNewCheckModel>(
-      create: (_) => OwnerAnswerMakeNewCheckModel(),
-      child:  Consumer<OwnerAnswerMakeNewCheckModel>(
-          builder: (context, model, child)  {
+      child: Consumer<AnswerMakeNewCheckModel>(
+          builder: (context, model, child) {
             return Stack(
               children: [
                 AlertDialog(
-                  title: Text(
+                  title: const Text(
                     textAlign: TextAlign.center,
-                    '回答期間中は\n'
-                        '編集可能です。',
+                    '回答期間中は\n編集可能です。',
                     style: TextStyle(
-                      fontFamily: 'Murecho',//カスタムフォント
+                      fontFamily: 'Murecho',
                       fontWeight: FontWeight.w400,
                       fontSize: 20,
                     ),
@@ -9635,60 +9326,42 @@ class _OwnerQueAnswerDialogState extends State<OwnerQueAnswerDialog> {
                   content: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        textAlign: TextAlign.left,
-                        'イベント:\n'
-                            '"${widget.title}"\nに回答しますか？',
-                        style: TextStyle(
-                          fontFamily: 'Murecho',//カスタムフォント
-                          fontWeight: FontWeight.w400,
-                          fontSize: 20,
+                      // 文字溢れ対策としてFittedBoxを配置（レイアウトは維持）
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          textAlign: TextAlign.left,
+                          'イベント:\n"${widget.title}"\nに回答しますか？',
+                          style: const TextStyle(
+                            fontFamily: 'Murecho',
+                            fontWeight: FontWeight.w400,
+                            fontSize: 20,
+                          ),
                         ),
                       ),
-                      SizedBox(
-                        height: 50,
-                      ),
+                      const SizedBox(height: 50),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          SizedBox(
-                            width: 20,
-                          ),
+                          const SizedBox(width: 20),
                           GestureDetector(
+                            onTap: model.isLoading ? null : () => Navigator.pop(context),
                             child: Text(
-                              textAlign: TextAlign.left,
                               'いいえ',
-                              style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
-                                fontWeight: FontWeight.w400,
-                                fontSize: 25,
-                              ),
-                            ),
-                            onTap: () {
-                              Navigator.pop(context);
-                            },
-                          ),
-                          Expanded(
-                            child: SizedBox(
-                            ),
-                          ),
-                          GestureDetector(
-                            child: Text(
-                              'はい',
-                              textAlign: TextAlign.left,
                               style: TextStyle(
                                 fontFamily: 'Murecho',
                                 fontWeight: FontWeight.w400,
                                 fontSize: 25,
+                                color: model.isLoading ? Colors.black26 : Colors.black,
                               ),
                             ),
-                            onTap: () async {
-                              // dialogContextを保持しておく（pop用）
+                          ),
+                          const Expanded(child: SizedBox()),
+                          GestureDetector(
+                            onTap: model.isLoading ? null : () async {
                               final dialogContext = context;
-                              final model = Provider.of<OwnerAnswerMakeNewCheckModel>(context, listen: false);
 
-                              // サーバー側で全てのチェックと保存を実行
                               bool success = await model.attemptToAnswerQuiz(
                                 context: dialogContext,
                                 myid: widget.myid,
@@ -9700,37 +9373,195 @@ class _OwnerQueAnswerDialogState extends State<OwnerQueAnswerDialog> {
                               if (!mounted) return;
 
                               if (success) {
-                                // 成功した場合のみ、確認ダイアログを閉じ、元のページへ戻る
-                                Navigator.of(dialogContext).pop(); // 確認ダイアログを閉じる
-                                Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
+                                Navigator.of(dialogContext).pop();
+                                // ※ popUntilは既に実装済みのためそのまま
+                                Navigator.popUntil(context, ModalRoute.withName('/RoomPlayersPage'));
                                 ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
-                                      backgroundColor: Color.fromRGBO(36, 7, 255, 1),
+                                      backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
                                       content: Text('イベント：「${widget.title}」に回答しました'),
                                     )
                                 );
                               }
-                              // 失敗した(success == false)場合は、モデル内でエラーダイアログが表示されているので何もしない
                             },
+                            child: Text(
+                              'はい',
+                              style: TextStyle(
+                                fontFamily: 'Murecho',
+                                fontWeight: FontWeight.w400,
+                                fontSize: 25,
+                                // 通信中はグレーアウトして連打を視覚的に防ぐ
+                                color: model.isLoading ? Colors.black26 : Colors.black,
+                              ),
+                            ),
                           ),
-                          SizedBox(
-                            width: 20,
-                          ),
+                          const SizedBox(width: 20),
                         ],
                       ),
                     ],
                   ),
                 ),
-                if(model.isLoading)
+                if (model.isLoading)
                   Container(
                     color: Colors.black38,
-                    child: Center(
-                      child: CircularProgressIndicator(),
+                    child: const Center(
+                      child: CircularProgressIndicator(color: Color.fromRGBO(36, 7, 255, 1)),
                     ),
                   ),
               ],
             );
           }
+      ),
+    );
+  }
+}
+class OwnerQueAnswerDialog extends StatefulWidget {
+  const OwnerQueAnswerDialog({
+    super.key,
+    required this.title,
+    required this.peopleLimit,
+    required this.startTime,
+    required this.timeLimit,
+    required this.list,
+    required this.myid,
+    required this.roomid,
+    required this.queid,
+  });
+
+  final String? title;
+  final int? peopleLimit;
+  final Timestamp? startTime;
+  final Timestamp? timeLimit;
+  final String? myid;
+  final String? roomid;
+  final String? queid;
+  final dynamic list;
+
+  @override
+  State<OwnerQueAnswerDialog> createState() => _OwnerQueAnswerDialogState();
+}
+
+class _OwnerQueAnswerDialogState extends State<OwnerQueAnswerDialog> {
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<OwnerAnswerMakeNewCheckModel>(
+      create: (_) => OwnerAnswerMakeNewCheckModel(),
+      child: Consumer<OwnerAnswerMakeNewCheckModel>(
+        builder: (context, model, child) {
+          return Stack(
+            children: [
+              AlertDialog(
+                title: const Text(
+                  '回答期間中は\n編集可能です。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Murecho',
+                    fontWeight: FontWeight.w400,
+                    fontSize: 20,
+                  ),
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'イベント:\n"${widget.title}"\nに回答しますか？',
+                      textAlign: TextAlign.left,
+                      softWrap: true, // 文字あふれ・はみ出し対策
+                      style: const TextStyle(
+                        fontFamily: 'Murecho',
+                        fontWeight: FontWeight.w400,
+                        fontSize: 20,
+                      ),
+                    ),
+                    const SizedBox(height: 50),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(width: 20),
+                        GestureDetector(
+                          onTap: model.isLoading
+                              ? null
+                              : () {
+                            Navigator.pop(context);
+                          },
+                          child: const Text(
+                            'いいえ',
+                            textAlign: TextAlign.left,
+                            style: TextStyle(
+                              fontFamily: 'Murecho',
+                              fontWeight: FontWeight.w400,
+                              fontSize: 25,
+                            ),
+                          ),
+                        ),
+                        const Expanded(child: SizedBox()),
+                        GestureDetector(
+                          onTap: model.isLoading
+                              ? null
+                              : () async {
+                            // 連打防止（UIガード）
+                            if (model.isLoading) return;
+
+                            final dialogContext = context;
+                            final answerModel = Provider.of<OwnerAnswerMakeNewCheckModel>(context, listen: false);
+
+                            // サーバー側で全てのチェックと保存を実行
+                            bool success = await answerModel.attemptToAnswerQuiz(
+                              context: dialogContext,
+                              myid: widget.myid,
+                              roomid: widget.roomid,
+                              queid: widget.queid,
+                              list: widget.list,
+                            );
+
+                            if (!mounted) return;
+
+                            if (success) {
+                              // 成功時：戻り値「true」を渡して、呼び出し元へ戻る
+                              Navigator.of(context).popUntil((route) => route.settings.name == '/RoomMyPage');
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    backgroundColor: Color.fromRGBO(36, 7, 255, 1),
+                                    content: Text('イベント：「${widget.title}」に回答しました'),
+                                  )
+                              );
+                            }
+                          },
+                          child: const Text(
+                            'はい',
+                            textAlign: TextAlign.left,
+                            style: TextStyle(
+                              fontFamily: 'Murecho',
+                              fontWeight: FontWeight.w400,
+                              fontSize: 25,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              // 送信中のオーバーレイ表示
+              if (model.isLoading)
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black26,
+                      borderRadius: BorderRadius.circular(28), // AlertDialogの標準角丸に合わせる
+                    ),
+                    child: const Center(
+                      child: CircularProgressIndicator(
+                        color: Color.fromRGBO(36, 7, 255, 1),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -10171,7 +10002,7 @@ class RankMakeDialog extends StatelessWidget{
 }
 
 //オーナーアンサーダイアログ
-class OwnerAnswerDialog extends StatelessWidget{
+class OwnerAnswerDialog extends StatelessWidget {
   OwnerAnswerDialog({
     required this.openlimit,
     required this.roomname,
@@ -10184,23 +10015,27 @@ class OwnerAnswerDialog extends StatelessWidget{
     required this.timeset,
     required this.time,
     required this.cancel,
-    required this.myname,});
+    required this.myname,
+  });
 
-  String? openlimit;
-  String? roomname;
-  String? title;
-  var list;
-  String? myid;
-  String? roomid;
-  String? queid;
-  bool now;
-  bool timeset;
-  Timestamp? time;
-  bool? cancel;
-  String? myname;
+  final String? openlimit;
+  final String? roomname;
+  final String? title;
+  final dynamic list;
+  final String? myid;
+  final String? roomid;
+  final String? queid;
+  final bool now;
+  final bool timeset;
+  final Timestamp? time;
+  final bool? cancel;
+  final String? myname;
+
   @override
   Widget build(BuildContext context) {
     final s = time?.toDate();
+    final double _width = MediaQuery.of(context).size.width;
+
     return ChangeNotifierProvider<OwnerAnswerCheckModel>(
       create: (_) => OwnerAnswerCheckModel(
           title: title,
@@ -10209,183 +10044,167 @@ class OwnerAnswerDialog extends StatelessWidget{
           myid: myid!,
           queid: queid!,
           roomid: roomid!,
-          guessList: list,myname: myname),
-      child: Consumer<OwnerAnswerCheckModel>(
-          builder: (context, model, child) {
-            return Stack(
-              children: [
-                AlertDialog(
-                  title: Text(
-                    textAlign: TextAlign.center,
-                    timeset == false ?
-                    'イベント:\n"$title"\nの正解を発表します。\n'
-                        '後から正解を編集することは\nできません。' :
-                    '${s?.year}/${s?.month}/${s?.day}　${s?.hour}:${s?.minute}\nにイベント:\n"$title"\n'
-                        'の正解を発表します。'
-                        '\n発表の中止は\n「結果を確認」から\n'
-                        '行えます。\n'
-                        '発表前にアプリを\n'
-                        'アンインストールした場合、\n'
-                        '時間指定の通知は送信\n'
-                        'できなくなります。',
-                    style: TextStyle(
-                      fontFamily: 'Murecho',//カスタムフォント
+          guessList: list,
+          myname: myname),
+      child: Consumer<OwnerAnswerCheckModel>(builder: (context, model, child) {
+        return Stack(
+          children: [
+            AlertDialog(
+              // 文字溢れを防ぐため、柔軟なレイアウトを適用
+              title: SingleChildScrollView(
+                child: Text(
+                  timeset == false
+                      ? 'イベント:\n"$title"\nの正解を発表します。\n後から正解を編集することは\nできません。'
+                      : '${s?.year}/${s?.month}/${s?.day}　${s?.hour}:${s?.minute.toString().padLeft(2, '0')}\nにイベント:\n"$title"\nの正解を発表します。\n発表の中止は\n「結果を確認」から\n行えます。\n発表前にアプリを\nアンインストールした場合、\n時間指定の通知は送信\nできなくなります。',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Murecho',
+                    fontWeight: FontWeight.w400,
+                    fontSize: 20,
+                  ),
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    now == true
+                        ? '発表しますか?'
+                        : timeset == true
+                        ? '時間を指定しますか?'
+                        : '',
+                    textAlign: TextAlign.left,
+                    style: const TextStyle(
+                      fontFamily: 'Murecho',
                       fontWeight: FontWeight.w400,
                       fontSize: 20,
                     ),
                   ),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
+                  const SizedBox(height: 50),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      Text(
-                        textAlign: TextAlign.left,
-                        now == true ?
-                        '発表しますか?' :
-                        timeset == true ?
-                        '時間を指定しますか?' :
-                        '',
-                        style: TextStyle(
-                          fontFamily: 'Murecho',//カスタムフォント
-                          fontWeight: FontWeight.w400,
-                          fontSize: 20,
+                      const SizedBox(width: 10),
+                      // 「いいえ」ボタン（連打防止対応）
+                      GestureDetector(
+                        onTap: model.isLoading ? null : () => Navigator.pop(context),
+                        child: Text(
+                          'いいえ',
+                          style: TextStyle(
+                            fontFamily: 'Murecho',
+                            fontWeight: FontWeight.w400,
+                            fontSize: 25,
+                            color: model.isLoading ? Colors.grey : Colors.black,
+                          ),
                         ),
                       ),
-                      SizedBox(
-                        height: 50,
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 20,
-                          ),
-                          GestureDetector(
-                            child: Text(
-                              textAlign: TextAlign.left,
-                              'いいえ',
-                              style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
-                                fontWeight: FontWeight.w400,
-                                fontSize: 25,
-                              ),
-                            ),
-                            onTap: () {
-                              Navigator.pop(context);
-                            },
-                          ),
-                          Expanded(
-                            child: SizedBox(
-                            ),
-                          ),
-                          GestureDetector(
-                            child: Text(
-                              textAlign: TextAlign.left,
-                              'はい',
-                              style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
-                                fontWeight: FontWeight.w400,
-                                fontSize: 25,
-                              ),
-                            ),
-                            onTap: () async {
-                              if (model.isLoading) return; // 連打防止
-                              model.startLoading();
-                              try {
-                                // ★ここでエラー回避のためにListを純粋なMapの形式に変換します
-                                final List<Map<String, dynamic>> serializableList = [];
-                                for (var item in list) {
-                                  serializableList.add({
-                                    'id': item['id'],
-                                    'guess': item['guess'],
-                                  });
+                      const Spacer(),
+                      // 「はい」ボタン（連打・タイムアウト・通信環境不備への対応）
+                      GestureDetector(
+                        onTap: model.isLoading
+                            ? null
+                            : () async {
+                          model.startLoading("送信中...");
+                          try {
+                            // リストの正規化
+                            final List<Map<String, dynamic>> serializableList = [];
+                            for (var item in list) {
+                              serializableList.add({
+                                'id': item['id'],
+                                'guess': item['guess'],
+                              });
+                            }
+                            model.guessList = serializableList;
+                            model.pushBool = true;
+                            model.now = now;
+                            model.timeest = timeset;
+                            model.cancel = cancel;
+
+                            // 1. イベントの存在確認（タイムアウト付き）
+                            await model.deleteCheck(myid, roomid, queid).timeout(const Duration(seconds: 10));
+
+                            if (model.deleteCheckBool == false) {
+                              if (timeset == true) {
+                                // 時間指定発表
+                                model.time = time;
+                                await model.fetchpush(s).timeout(const Duration(seconds: 10));
+
+                                if (model.alreadyBool == false) {
+                                  await model.deletePushNotification(time).timeout(const Duration(seconds: 10));
                                 }
-                                model.guessList = serializableList;
+                                await model.clearList();
+                                // サーバー側メッセージ（内部にタイムアウト設定済みのもの）
+                                await model.makemessage(myid!, roomid!);
+                              } else {
+                                // 即時発表
+                                await model.checkFinhand(myid, roomid, queid, DateTime.now()).timeout(const Duration(seconds: 10));
 
-                                model.pushBool = true;
-                                model.now = now;
-                                model.timeest = timeset;
-                                model.cancel = cancel;
-
-                                // 1. まずイベントが削除されていないか確認
-                                await model.deleteCheck(myid, roomid, queid);
-
-                                // deleteCheckBool が false（削除されていない）場合のみ続行
                                 if (model.deleteCheckBool == false) {
-
-                                  if (timeset == true) {
-                                    // --- 時間指定発表の場合 ---
-                                    model.time = time;
-                                    await model.fetchpush(s);
-
-                                    if (model.alreadyBool == false) {
-                                      await model.deletePushNotification(time);
-                                      print('make new deletePushNotification');
-                                    }
-                                    await model.clearList();
-
-                                    // ★重要: サーバー側での予約通知へ切り替え
-                                    // これ1回で、指定時間にサーバーから通知が飛びます。delayed関数は不要。
-                                    await model.makemessage(myid!, roomid!);
-
-                                  } else if (timeset == false) {
-                                    // --- 即時発表の場合 ---
-                                    // 二重発表を防ぐためのチェック
-                                    await model.checkFinhand(myid, roomid, queid, DateTime.now());
-
-                                    if (model.deleteCheckBool == false) {
-                                      await model.clearList();
-
-                                      // 即時通知（timeがnullなので即時送信される）
-                                      await model.makemessage(myid!, roomid!);
-                                    }
-                                  }
-                                } else {
-                                  // イベントが削除されていた場合などの処理（必要に応じて）
-                                  print("Event was already deleted.");
-                                }
-
-                              } catch (e) {
-                                print(e);
-                                final snackBar = SnackBar(
-                                  backgroundColor: Colors.red,
-                                  content: Text(e.toString()),
-                                );
-                                ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                              } finally {
-                                model.endingLoading();
-                                model.pushBool = true;
-                                // mountedチェックを入れて安全に遷移
-                                if (context.mounted) {
-                                  Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
-                                  final snackBar = SnackBar(
-                                    backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
-                                    content: Text('イベント：\n"$title"\nの答えを作成しました'),
-                                  );
-                                  ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                                  await model.clearList();
+                                  await model.makemessage(myid!, roomid!);
                                 }
                               }
-                            },
+
+                              // すべて成功したら画面遷移
+                              if (context.mounted) {
+                                Navigator.popUntil(context, ModalRoute.withName('/RoomMyPage'));
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                  backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
+                                  content: Text('イベント：\n"$title"\nの答えを作成しました'),
+                                ));
+                              }
+                            } else {
+                              throw Exception("イベントが既に削除されています。");
+                            }
+                          } catch (e) {
+                            debugPrint(e.toString());
+                            // ページ側（親）のcatchにエラーを渡すためにリスローするか、
+                            // もしくはここでエラーダイアログを出す
+                            if (context.mounted) {
+                              showDialog(
+                                context: context,
+                                builder: (_) => AlertDialog(
+                                  title: const Text('通信エラー', style: TextStyle(fontFamily: 'Murecho')),
+                                  content: const Text('サーバーとの通信に失敗しました。電波の良い環境で再度お試しください。', style: TextStyle(fontFamily: 'Murecho')),
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('了解'))
+                                  ],
+                                ),
+                              );
+                            }
+                          } finally {
+                            model.endingLoading();
+                          }
+                        },
+                        child: Text(
+                          'はい',
+                          style: TextStyle(
+                            fontFamily: 'Murecho',
+                            fontWeight: FontWeight.w400,
+                            fontSize: 25,
+                            color: model.isLoading ? Colors.grey : const Color.fromRGBO(36, 7, 255, 1),
                           ),
-                          SizedBox(
-                            width: 20,
-                          ),
-                        ],
+                        ),
                       ),
+                      const SizedBox(width: 10),
                     ],
                   ),
-                ),
-                if(model.isLoading)
-                  Container(
-                    color: Colors.black38,
-                    child: Center(
-                      child: CircularProgressIndicator(),
-                    ),
+                ],
+              ),
+            ),
+            // 通信中のオーバーレイ
+            if (model.isLoading)
+              Positioned.fill(
+                child: Container(
+                  color: Colors.black26,
+                  child: const Center(
+                    child: CircularProgressIndicator(),
                   ),
-              ],
-            );
-          }
-      ),
+                ),
+              ),
+          ],
+        );
+      }),
     );
   }
 }

@@ -4,28 +4,11 @@ import 'package:provider/provider.dart';
 import 'package:qganizer/my/my_check_model.dart';
 import 'package:qganizer/my/player_home_page.dart';
 import 'package:qganizer/search/search_home_page.dart';
-
 import 'my_home_page.dart';
 
 class MyCheckPage extends StatefulWidget {
   MyCheckPage({
-    required this.pushId,
-    required this.myuid,
-});
-
-  final int pushId;
-  final String? myuid;
-
-  @override
-  State<MyCheckPage> createState() => _MyCheckPageState(
-    pushId: pushId,
-    myuid: myuid,
-  );
-}
-
-class _MyCheckPageState extends State<MyCheckPage> {
-
-  _MyCheckPageState({
+    super.key,
     required this.pushId,
     required this.myuid,
   });
@@ -33,294 +16,218 @@ class _MyCheckPageState extends State<MyCheckPage> {
   final int pushId;
   final String? myuid;
 
+  @override
+  State<MyCheckPage> createState() => _MyCheckPageState();
+}
+
+class _MyCheckPageState extends State<MyCheckPage> {
+  late MyCheckModel _model;
+
+  @override
+  void initState() {
+    super.initState();
+    _model = MyCheckModel(id: widget.myuid);
+    _initialFetch();
+  }
+
+  Future<void> _initialFetch() async {
+    try {
+      await _model.fetchUser();
+    } catch (e) {
+      if (mounted) _showRetryDialog();
+    }
+  }
+
+  void _showRetryDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('通信エラー', style: TextStyle(fontFamily: 'Murecho')),
+        content: const Text('データの取得に失敗しました。電波の良い場所で再度お試しください。',
+            style: TextStyle(fontFamily: 'Murecho')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('閉じる')),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _initialFetch();
+            },
+            child: const Text('再読み込み'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final myAuthUid = FirebaseAuth.instance.currentUser!.uid;
     double _height = MediaQuery.of(context).size.height;
-    double _width = MediaQuery.of(context).size.width;
-    return ChangeNotifierProvider<MyCheckModel>(
-      create: (_) => MyCheckModel(id: myuid)..fetchUser(),
+
+    return ChangeNotifierProvider<MyCheckModel>.value(
+      value: _model,
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: Color.fromRGBO(190, 2, 255, 1),
-          title: Text('チェック一覧',
-          style: TextStyle(
-            color: Colors.white,
+          leading: Consumer<MyCheckModel>(
+            builder: (context, model, child) => IconButton(
+              icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
+              onPressed: model.isLoading ? null : () => Navigator.pop(context),
+            ),
           ),
-          ),
+          backgroundColor: const Color.fromRGBO(190, 2, 255, 1),
+          title: const Text('チェック一覧',
+              style: TextStyle(color: Colors.white, fontFamily: 'Murecho')),
           centerTitle: true,
         ),
-        body: Center(
-          child: Consumer<MyCheckModel>(
-              builder:  (context, model, child) {
-                return Stack(
+        body: Consumer<MyCheckModel>(builder: (context, model, child) {
+          return Stack(
+            children: [
+              SingleChildScrollView(
+                child: Column(
                   children: [
-                    Scaffold(
-                      body: Stack(
-                        children: [
-                          SingleChildScrollView(
-                              child:
-                              Column(
-                                children: [
-                                  ListView.builder(
-                                      shrinkWrap: true,
-                                      physics: NeverScrollableScrollPhysics(),
-                                      itemCount: model.list.length,
-                                      itemBuilder: (BuildContext context, int index) {
-                                        var item = model.list[index];
-                                        if ( model.list == null ||  model.list.isEmpty){
-                                          if(model.isLoading){
-                                            return Container(
-                                              color: Colors.white,
-                                              child: Center(
-                                                child: CircularProgressIndicator(),
-                                              ),
-                                            );
-                                          }else{
-                                            return Container(
-                                              color: Colors.white,
-                                              child: Center(
-                                                child: Text('イベントを追加しましょう'),
-                                              ),
-                                            );
-                                          }
-                                        }
-                                        return ChangeNotifierProvider<MyCheckModel>(
-                                          create: (_) => MyCheckModel(id: '')..fetchDataList(item['id']),
-                                          child: Consumer<MyCheckModel>(
-                                              builder: (context, model2, child) {
-                                                return Padding(
-                                                  padding: const EdgeInsets.all(8.0),
-                                                  child: ElevatedButton(
-                                                    onPressed: () async {
-                                                      await Navigator.push(
-                                                          context,
-                                                          MaterialPageRoute(
-                                                            settings: item['id'] == uid ?
-                                                            RouteSettings(name: '/MyHomePage') :
-                                                            RouteSettings(name: '/PlayerHomePage'),
-                                                            builder: (context) =>
-                                                            item['id'] == uid ?
-                                                            MyHomePage(pushId: pushId,) :
-                                                            PlayerHomePage(pushId:pushId,id:item['id'],idList: [],),
-                                                          )
-                                                      );
-                                                      model.deleteList();
-                                                      setState(() {
-                                                        model.checkListNullCheck = null;
-                                                        model.idList.clear();
-                                                        model.fetchUser();
-                                                      });
-                                                    },
-                                                    child: Padding(
-                                                      padding: const EdgeInsets.all(8.0),
-                                                      child: Row(
-                                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                                        children: [
-                                                          //アイコンの円
-                                                          GestureDetector(
-                                                            child: SizedBox(
-                                                              height: 60,
-                                                              width: 60,
-                                                              child:
-                                                              item['icon'] != '' && item['icon'] != null ?
-                                                              CircleAvatar(
-                                                                radius: 40,
-                                                                backgroundColor: Colors.white,
-                                                                backgroundImage: NetworkImage('${item['icon']!}'),
-                                                              ) :
-                                                              Icon(
-                                                                Icons.account_circle,
-                                                                color: Colors.grey,
-                                                                size: 60,
-                                                              ),
-                                                            ),
-                                                            onTap: () async {
-                                                            },
-                                                          ),
-                                                          SizedBox(
-                                                            width: _width * 0.02,
-                                                          ),
-                                                          //テキスト　ネーム　アイディー
-                                                          Container(
-                                                            width: _width * 0.6,
-                                                            child: Column(
-                                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                                              children: [
-                                                                Text(
-                                                                  overflow: TextOverflow.ellipsis,
-                                                                  textAlign: TextAlign.left,
-                                                                  '${item['name']}',
-                                                                  style: TextStyle(
-                                                                    fontFamily: 'Murecho',//カスタムフォント
-                                                                    fontWeight: FontWeight.w400,
-                                                                    fontSize: 15,
-                                                                  ),
-                                                                ),
-                                                                Text(
-                                                                  overflow: TextOverflow.ellipsis,
-                                                                  textAlign: TextAlign.left,
-                                                                  '${item['username']}',
-                                                                  style: TextStyle(
-                                                                    fontFamily: 'Murecho',//カスタムフォント
-                                                                    fontWeight: FontWeight.w400,
-                                                                    fontSize: 15,
-                                                                  ),
-                                                                ),
-                                                              ],
-                                                            ),
-                                                          ),
-                                                          Expanded(
-                                                            child: SizedBox(
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                    style: ElevatedButton.styleFrom(
-                                                      elevation: 9,
-                                                      foregroundColor: Colors.black, // 文字色変更
-                                                      backgroundColor: Colors.white, // 背景色変更
-                                                      shape: RoundedRectangleBorder(
-                                                        borderRadius: BorderRadius.circular(15), // 角丸設定
-                                                      ),
-                                                    ),
-                                                  ),
-                                                );
-                                              }
-                                          ),
-                                        );
-                                      }
-                                  ),
-                                  Visibility(
-                                    visible:model.dataCount != model.list.length && model.list != null && model.list.isNotEmpty,
-                                    child: Column(
-                                      children: [
-                                        TextButton(
-                                          onPressed:(){
-                                            setState(() {
-                                              model.fetchReUSerList();
-                                            });
-                                          },
-                                          child: Text(
-                                            textAlign: TextAlign.center,
-                                            'さらに読み込む',
-                                            style: TextStyle(
-                                              fontFamily: 'Murecho',//カスタムフォント
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 20,
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          height: _height * 0.02,
-                                        )
-                                      ],
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    height: _height * 0.1,
-                                  )
-                                ],
-                              )
-                          ),
-                          Visibility(
-                            visible: model.checkListNullCheck == true,
-                            child: Center(
-                              child:
-                                  myuid == uid ?
-                              Container(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      'お友達をチェックしましょう',
-                                      style: const TextStyle(
-                                        color: Colors.black38,
-                                        fontFamily: 'Murecho',//カスタムフォント
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(
-                                        Icons.search,
-                                        color: Colors.black38,
-                                        size: 100,
-                                      ),
-                                      onPressed: ()async{
-                                        await Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              settings: const RouteSettings(name: '/SearchHomePage'),
-                                              builder: (BuildContext context) => SearchHomePage(pushId: pushId,),
-                                            )
-                                        );
-                                        model.deleteList();
-                                        setState(() {
-                                          model.checkListNullCheck = null;
-                                          model.fetchUser();
-                                        });
-                                      },
-                                    ),
-                                    Text(
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      'アイコンをタップして検索',
-                                      style: const TextStyle(
-                                        color: Colors.black38,
-                                        fontFamily: 'Murecho',//カスタムフォント
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      height: _height * 0.1,
-                                    )
-                                  ],
+                    ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: model.list.length,
+                      itemBuilder: (BuildContext context, int index) {
+                        var item = model.list[index];
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          child: ElevatedButton(
+                            onPressed: model.isLoading
+                                ? null
+                                : () async {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  settings: item['id'] == myAuthUid
+                                      ? const RouteSettings(name: '/MyHomePage')
+                                      : const RouteSettings(name: '/PlayerHomePage'),
+                                  builder: (context) => item['id'] == myAuthUid
+                                      ? MyHomePage(pushId: widget.pushId)
+                                      : PlayerHomePage(
+                                      pushId: widget.pushId,
+                                      id: item['id'],
+                                      idList: []),
                                 ),
-                              ) :
-                                  Container(
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          'チェックしているユーザーはいません',
-                                          style: const TextStyle(
-                                            color: Colors.black38,
-                                            fontFamily: 'Murecho',//カスタムフォント
-                                            fontWeight: FontWeight.w600,
+                              );
+                              model.deleteList();
+                              _initialFetch();
+                            },
+                            style: ElevatedButton.styleFrom(
+                              elevation: 9,
+                              foregroundColor: Colors.black,
+                              backgroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15)),
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  height: 60, width: 60,
+                                  child: item['icon'] != '' && item['icon'] != null
+                                      ? CircleAvatar(
+                                      radius: 30,
+                                      backgroundImage: NetworkImage('${item['icon']}'))
+                                      : const Icon(Icons.account_circle,
+                                      color: Colors.grey, size: 60),
+                                ),
+                                const SizedBox(width: 12),
+                                // ★UIデザインを維持しつつはみ出しを防ぐFlexible
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${item['name']}',
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                            fontFamily: 'Murecho',
+                                            fontWeight: FontWeight.w400,
+                                            fontSize: 15),
+                                      ),
+                                      Text(
+                                        '${item['username']}',
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                            fontFamily: 'Murecho',
+                                            fontWeight: FontWeight.w400,
                                             fontSize: 15,
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          height: _height * 0.1,
-                                        )
-                                      ],
-                                    ),
+                                            color: Colors.black54),
+                                      ),
+                                    ],
                                   ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
-                    if(model.isLoading)
-                      Container(
-                        color: Colors.white,
-                        child: Center(
-                          child: CircularProgressIndicator(),
+                    if (model.dataCount != model.list.length && model.list.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        child: TextButton(
+                          onPressed: model.isLoading ? null : () => model.fetchReUSerList(),
+                          child: const Text('さらに読み込む',
+                              style: TextStyle(
+                                  fontFamily: 'Murecho',
+                                  fontSize: 20,
+                                  color: Color.fromRGBO(190, 2, 255, 1))),
                         ),
                       ),
                   ],
-                );
-              }
-          ),
-        ),
+                ),
+              ),
+              if (model.checkListNullCheck == true)
+                Center(
+                  child: widget.myuid == myAuthUid
+                      ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text('お友達をチェックしましょう',
+                          style: TextStyle(fontFamily: 'Murecho', fontSize: 15)),
+                      const SizedBox(height: 10),
+                      IconButton(
+                        icon: const Icon(Icons.search,
+                            color: Colors.black38, size: 80),
+                        onPressed: model.isLoading
+                            ? null
+                            : () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => SearchHomePage(
+                                  pushId: widget.pushId),
+                            ),
+                          );
+                          model.deleteList();
+                          _initialFetch();
+                        },
+                      ),
+                      const Text('アイコンをタップして検索',
+                          style: TextStyle(fontFamily: 'Murecho', fontSize: 15)),
+                      SizedBox(height: _height * 0.1)
+                    ],
+                  )
+                      : const Center(
+                      child: Text('チェックしているユーザーはいません',
+                          style: TextStyle(fontFamily: 'Murecho', fontSize: 15))),
+                ),
+              if (model.isLoading)
+                Container(
+                  color: Colors.white.withOpacity(0.8),
+                  child: const Center(
+                      child: CircularProgressIndicator(
+                          color: Color.fromRGBO(190, 2, 255, 1))),
+                ),
+            ],
+          );
+        }),
       ),
     );
   }

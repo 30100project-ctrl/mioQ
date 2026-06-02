@@ -7,6 +7,7 @@ import 'package:qganizer/room/room_players_model.dart';
 import 'package:qganizer/stock/stock_button_page.dart';
 import 'package:qganizer/stock/stock_event_page.dart';
 
+
 class RoomPlayersPage extends StatefulWidget {
   RoomPlayersPage({
     required this.icon,

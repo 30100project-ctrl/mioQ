@@ -296,7 +296,7 @@ class SearchHomeModel extends ChangeNotifier{
       this.url1 = data?['url1'];
       this.url2 = data?['url2'];
       this.icon = data?['icon'];
-      this.private = data?['private'];
+      this.private = data?['private'] ?? false;
 
     if(private == true){
       final uid = FirebaseAuth.instance.currentUser!.uid;
@@ -312,7 +312,7 @@ class SearchHomeModel extends ChangeNotifier{
         }
       notifyListeners();
     }
-      checkuser(id,this.private!);
+      checkuser(id,this.private ?? false);
     endingLoading();
       notifyListeners();
   }

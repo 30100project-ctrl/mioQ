@@ -43,6 +43,9 @@ class AnswerEditPage extends StatefulWidget {
 }
 
 class _AnswerEditPageState extends State<AnswerEditPage> {
+  // 二重遷移防止フラグ
+  bool _isNavigating = false;
+
   _AnswerEditPageState({
     required this.title,
     required this.queCount,
@@ -69,6 +72,7 @@ class _AnswerEditPageState extends State<AnswerEditPage> {
   int editPoint = 0;
 
   final checkFormKey = GlobalKey<FormState>();
+
   @override
   Widget build(BuildContext context) {
     double _height = MediaQuery.of(context).size.height;
@@ -77,12 +81,12 @@ class _AnswerEditPageState extends State<AnswerEditPage> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        backgroundColor: Color.fromRGBO(36, 7, 255, 1),
+        backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
         title: Text(
-          textAlign: TextAlign.center,
           '回答',
+          textAlign: TextAlign.center,
           style: TextStyle(
-            fontFamily: 'Murecho',//カスタムフォント
+            fontFamily: 'Murecho',
             fontWeight: FontWeight.w400,
             fontSize: 20,
             color: Colors.white,
@@ -91,8 +95,8 @@ class _AnswerEditPageState extends State<AnswerEditPage> {
         centerTitle: true,
       ),
       body: Form(
+        key: checkFormKey,
         child: Center(
-          key: checkFormKey,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
@@ -104,345 +108,285 @@ class _AnswerEditPageState extends State<AnswerEditPage> {
                       children: [
                         ListView.builder(
                             shrinkWrap: true,
-                            physics: NeverScrollableScrollPhysics(),
+                            physics: const NeverScrollableScrollPhysics(),
                             itemCount: list.length,
                             itemBuilder: (BuildContext context, int index) {
                               var item = list[index];
-                              if(item['type'] == '選択問題'){
+                              if (item['type'] == '選択問題') {
                                 return ChangeNotifierProvider<AnswerEditModel>(
                                   create: (_) => AnswerEditModel(
-                                      myid: widget.myid,
-                                      roomid:widget.roomid,
-                                      queid:widget.queid,
-                                      newGuess: '',
-                                      )..fetchAnswer(item['id']),
+                                    myid: widget.myid,
+                                    roomid: widget.roomid,
+                                    queid: widget.queid,
+                                    newGuess: '',
+                                  )..fetchAnswer(item['id']),
                                   child: Consumer<AnswerEditModel>(
                                       builder: (context, model, child) {
+                                        // 読み込み中・エラー時のガード（文字化け・クラッシュ防止）
+                                        if (model.isLoading) return const Center(child: CircularProgressIndicator());
+
                                         return ListTile(
-                                        title:Column(
-                                          children: [
-                                            SizedBox(
-                                              height: _height * 0.02,
-                                            ),
-                                            //　テキスト　タイトル
-                                            Text(
-                                              textAlign: TextAlign.left,
-                                              '${item['title']}',
-                                              style: TextStyle(
-                                                fontFamily: 'Murecho',//カスタムフォント
-                                                fontWeight: FontWeight.w400,
-                                                fontSize: 20,
+                                          title: Column(
+                                            children: [
+                                              SizedBox(height: _height * 0.02),
+                                              Text(
+                                                '${item['title']}',
+                                                textAlign: TextAlign.left,
+                                                softWrap: true, // 文字溢れ対策
+                                                style: TextStyle(
+                                                  fontFamily: 'Murecho',
+                                                  fontWeight: FontWeight.w400,
+                                                  fontSize: 20,
+                                                ),
                                               ),
-                                            ),
-                                            SizedBox(
-                                              height: _height * 0.02,
-                                            ),
-                                            //テキスト　正解不正解ポイント
-                                            Padding(
-                                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                                              child: Row(
-                                                mainAxisAlignment: MainAxisAlignment.center,
-                                                children: [
-                                                  //テキスト　正解ポイント
-                                                  Text(
-                                                    textAlign: TextAlign.center,
-                                                    '正解:\n${item['truePoint']}pt',
-                                                    style: TextStyle(
-                                                      fontFamily: 'Murecho',//カスタムフォント
-                                                      fontWeight: FontWeight.w400,
-                                                      fontSize: 20,
+                                              SizedBox(height: _height * 0.02),
+                                              Padding(
+                                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                child: Row(
+                                                  mainAxisAlignment: MainAxisAlignment.center,
+                                                  children: [
+                                                    Text(
+                                                      '正解:\n${item['truePoint']}pt',
+                                                      textAlign: TextAlign.center,
+                                                      style: TextStyle(
+                                                        fontFamily: 'Murecho',
+                                                        fontWeight: FontWeight.w400,
+                                                        fontSize: 20,
+                                                      ),
                                                     ),
-                                                  ),
-                                                  Expanded(child: SizedBox()),
-                                                  //テキスト　不正解ポイント
-                                                  Text(
-                                                    textAlign: TextAlign.center,
-                                                    '不正解:\n${item['falsePoint']}pt',
-                                                    style: TextStyle(
-                                                      fontFamily: 'Murecho',//カスタムフォント
-                                                      fontWeight: FontWeight.w400,
-                                                      fontSize: 20,
+                                                    const Expanded(child: SizedBox()),
+                                                    Text(
+                                                      '不正解:\n${item['falsePoint']}pt',
+                                                      textAlign: TextAlign.center,
+                                                      style: TextStyle(
+                                                        fontFamily: 'Murecho',
+                                                        fontWeight: FontWeight.w400,
+                                                        fontSize: 20,
+                                                      ),
                                                     ),
-                                                  ),
-                                                ],
+                                                  ],
+                                                ),
                                               ),
-                                            ),
-                                            //　リスト　番号　選択肢　ボックス
-                                            ListView.builder(
-                                              itemCount: item['contentList'].length,
-                                              physics: NeverScrollableScrollPhysics(),
-                                              scrollDirection: Axis.vertical,
-                                              shrinkWrap: true,
-                                              itemBuilder: (BuildContext context, int index){
-                                                final items = item['contentList'].keys.elementAt(index);
-                                                var itemBool = item['contentList'].values.elementAt(index);
-                                                if(items == model.newGuess){
-                                                  itemBool = true;
-                                                  item['guess'] = model.newGuess;
-                                                  if(item['type'] == '選択問題'){
-                                                    item['vote'] = model.vote;
-                                                    item['newVote'] = index;
+                                              ListView.builder(
+                                                itemCount: item['contentList'].length,
+                                                physics: const NeverScrollableScrollPhysics(),
+                                                scrollDirection: Axis.vertical,
+                                                shrinkWrap: true,
+                                                itemBuilder: (BuildContext context, int index) {
+                                                  final items = item['contentList'].keys.elementAt(index);
+                                                  var itemBool = item['contentList'].values.elementAt(index);
+                                                  if (items == model.newGuess) {
+                                                    itemBool = true;
+                                                    item['guess'] = model.newGuess;
+                                                    if (item['type'] == '選択問題') {
+                                                      item['vote'] = model.vote;
+                                                      item['newVote'] = index;
+                                                    }
+                                                  } else {
+                                                    itemBool = false;
                                                   }
-                                                }else{
-                                                  itemBool = false;
-                                                }
-                                                return Visibility(
-                                                  visible: items != '消す',
-                                                  child: ListTile(
-                                                    title: Visibility(
-                                                      visible: items != '未入力',
-                                                      child: Row(
-                                                        children: [
-                                                          //テキスト　数字＋選択肢
-                                                          Flexible(
-                                                            child: Container(
-                                                              width: _width * 0.9,
-                                                              child: Text(
-                                                                textAlign: TextAlign.left,
-                                                                "$index" + " : " + '$items',
-                                                                style: TextStyle(
-                                                                  fontFamily: 'Murecho',//カスタムフォント
-                                                                  fontWeight: FontWeight.w400,
-                                                                  fontSize: 18,
+                                                  return Visibility(
+                                                    visible: items != '消す',
+                                                    child: ListTile(
+                                                      title: Visibility(
+                                                        visible: items != '未入力',
+                                                        child: Row(
+                                                          children: [
+                                                            Flexible(
+                                                              child: SizedBox(
+                                                                width: _width * 0.9,
+                                                                child: Text(
+                                                                  "$index" + " : " + '$items',
+                                                                  textAlign: TextAlign.left,
+                                                                  softWrap: true, // 文字溢れ対策
+                                                                  style: TextStyle(
+                                                                    fontFamily: 'Murecho',
+                                                                    fontWeight: FontWeight.w400,
+                                                                    fontSize: 18,
+                                                                  ),
                                                                 ),
                                                               ),
                                                             ),
-                                                          ),
-                                                          //チェックボックス
-                                                          FittedBox(
-                                                            fit:BoxFit.fill,
-                                                            child: IconButton(
-                                                              alignment: Alignment.topLeft,
-                                                              padding: EdgeInsets.zero,
-                                                              onPressed: (){
+                                                            IconButton(
+                                                              onPressed: () {
                                                                 setState(() {
                                                                   item['contentList'].updateAll((key, value) => false);
-                                                                  if(itemBool == false){
-                                                                    if(item['guess'] != ''){
+                                                                  if (itemBool == false) {
+                                                                    if (item['guess'] != '') {
                                                                       item['contentList'].update(items, (value) => true);
-                                                                      model.newGuess =  '$items';
+                                                                      model.newGuess = '$items';
                                                                       item['guess'] = model.newGuess;
                                                                       item['newVote'] = index;
-                                                                    }else{
+                                                                    } else {
                                                                       item['contentList'].update(items, (value) => true);
-                                                                      model.newGuess =  '$items';
+                                                                      model.newGuess = '$items';
                                                                       item['guess'] = model.newGuess;
                                                                       item['newVote'] = index;
                                                                       editPoint -= 1;
                                                                     }
-                                                                  }else{
+                                                                  } else {
                                                                     item['contentList'].update(items, (value) => false);
-                                                                    model.newGuess =  '';
+                                                                    model.newGuess = '';
                                                                     item['guess'] = model.newGuess;
                                                                     item['newVote'] = 0;
                                                                     editPoint += 1;
                                                                   }
                                                                 });
                                                               },
-                                                              icon:
-                                                              itemBool == false ?
-                                                              Icon(
-                                                                Icons.check_box_outline_blank,
-                                                                color: Colors.black26,
-                                                                size: 50,
-                                                              ) :
-                                                              Icon(
-                                                                Icons.check_box,
-                                                                color: Color.fromRGBO(36, 7, 255, 1),
-                                                                size: 50,
-                                                              ) ,
+                                                              icon: itemBool == false
+                                                                  ? const Icon(Icons.check_box_outline_blank, color: Colors.black26, size: 50)
+                                                                  : const Icon(Icons.check_box, color: Color.fromRGBO(36, 7, 255, 1), size: 50),
                                                             ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                            //線
-                                            Divider(
-                                              color:  Color.fromRGBO(36, 7, 255, 1),
-                                              thickness: 2,
-                                              height: _height * 0.02,
-                                              indent: 20,
-                                              endIndent: 20,
-                                            ),
-                                            SizedBox(
-                                              height: _height * 0.02,
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    }
-                                  ),
-                                );
-                              }else{
-                                return ChangeNotifierProvider<AnswerEditModel>(
-                                  create: (_) => AnswerEditModel(
-                                      myid: widget.myid,
-                                      roomid:widget.roomid,
-                                      queid:widget.queid, newGuess: '')..fetchAnswer(item['id']),
-                                  child: Consumer<AnswerEditModel>(
-                                      builder: (context, model, child) {
-                                          item['guess'] = model.guess;
-                                      return ListTile(
-                                        title:
-                                        Column(
-                                          children: [
-                                            Text(
-                                              textAlign: TextAlign.center,
-                                              '${item['title']}',
-                                              style: TextStyle(
-                                                fontFamily: 'Murecho',//カスタムフォント
-                                                fontWeight: FontWeight.w400,
-                                                fontSize: 20,
-                                              ),
-                                            ),
-                                            SizedBox(
-                                              height: _height * 0.02,
-                                            ),
-                                            //テキスト　正解不正解ポイント
-                                            Row(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                //テキスト　正解ポイント
-                                                Padding(
-                                                  padding: EdgeInsets.symmetric(horizontal: 35),
-                                                  child: Container(
-                                                    child: Text(
-                                                      textAlign: TextAlign.center,
-                                                      '正解:\n${item['truePoint']}pt',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Murecho',//カスタムフォント
-                                                        fontWeight: FontWeight.w400,
-                                                        fontSize: 20,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                                //テキスト　不正解ポイント
-                                                Padding(
-                                                  padding: EdgeInsets.symmetric(horizontal: 35),
-                                                  child: Container(
-                                                    child: Text(
-                                                      textAlign: TextAlign.center,
-                                                      '不正解:\n${item['falsePoint']}pt',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Murecho',//カスタムフォント
-                                                        fontWeight: FontWeight.w400,
-                                                        fontSize: 20,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            SizedBox(
-                                              height: _height * 0.02,
-                                            ),
-                                            //テキスト　注意
-                                            Text(
-                                              textAlign: TextAlign.center,
-                                              '注意:\n'
-                                                  '${item['carful']}',
-                                              style: TextStyle(
-                                                fontFamily: 'Murecho',//カスタムフォント
-                                                fontWeight: FontWeight.w400,
-                                                fontSize: 20,
-                                              ),
-                                            ),
-                                            SizedBox(
-                                              height: _height * 0.02,
-                                            ),
-                                            //テキストフィールド　俺の名言を答えよ
-                                            Column(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: <Widget>[
-                                                SizedBox(
-                                                  height: _height * 0.01,
-                                                ),
-                                                SizedBox(
-                                                  width: _width * 0.95,
-                                                  child: TextFormField(
-                                                    validator:(text){
-                                                    },
-                                                    maxLength: 50,
-                                                    onChanged: (text){
-                                                      setState(() {
-                                                        model.setGuess(text);
-                                                        item['newGuess'] = model.newGuess;
-                                                        if(item['newGuess'] == '' || item['newGuess'] == null){
-                                                          item['newGuessBool'] = true;
-                                                          editPoint += 1;
-                                                        }else if(item['newGuess'] != '' ||
-                                                            item['newGuess'] != null ){
-                                                          if(item['newGuessBool'] == true){
-                                                            item['newGuessBool'] = false;
-                                                            editPoint -= 1;
-                                                          }else if(item['newGuessBool'] == false){
-                                                          }
-
-                                                          if(text.length > 50){
-                                                            if(item['newGuessBool'] == false){
-                                                              item['newGuessBool'] = true;
-                                                              editPoint += 1;
-                                                            }
-                                                          }else if(text.length <= 50){
-                                                            if(item['newGuessBool'] == true){
-                                                              item['newGuessBool'] = false;
-                                                              editPoint -= 1;
-                                                            }
-                                                          }
-                                                        }
-                                                      });
-                                                    },
-                                                    cursorColor:Color.fromRGBO(36, 7, 255, 1),
-                                                    controller: model.guessController,
-                                                    decoration: InputDecoration(
-                                                      isDense: true,
-                                                      contentPadding: EdgeInsets.symmetric(
-                                                        horizontal: _width * 0.025,
-                                                        vertical: _height * 0.025,
-                                                      ),
-                                                      focusedBorder: OutlineInputBorder(
-                                                        borderSide: BorderSide(
-                                                          color: Color.fromRGBO(36, 7, 255, 1),
+                                                          ],
                                                         ),
                                                       ),
-                                                      hintText: 'イベント名を入力してください',
-                                                      hintStyle: TextStyle(
-                                                        color: Colors.black38,
-                                                      ),
-                                                      border: OutlineInputBorder(),
                                                     ),
+                                                  );
+                                                },
+                                              ),
+                                              Divider(
+                                                color: const Color.fromRGBO(36, 7, 255, 1),
+                                                thickness: 2,
+                                                height: _height * 0.02,
+                                                indent: 20,
+                                                endIndent: 20,
+                                              ),
+                                              SizedBox(height: _height * 0.02),
+                                            ],
+                                          ),
+                                        );
+                                      }),
+                                );
+                              } else {
+                                return ChangeNotifierProvider<AnswerEditModel>(
+                                  create: (_) => AnswerEditModel(
+                                    myid: widget.myid,
+                                    roomid: widget.roomid,
+                                    queid: widget.queid,
+                                    newGuess: '',
+                                  )..fetchAnswer(item['id']),
+                                  child: Consumer<AnswerEditModel>(builder: (context, model, child) {
+                                    item['guess'] = model.guess;
+                                    return ListTile(
+                                      title: Column(
+                                        children: [
+                                          Text(
+                                            '${item['title']}',
+                                            textAlign: TextAlign.center,
+                                            softWrap: true,
+                                            style: TextStyle(
+                                              fontFamily: 'Murecho',
+                                              fontWeight: FontWeight.w400,
+                                              fontSize: 20,
+                                            ),
+                                          ),
+                                          SizedBox(height: _height * 0.02),
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              Padding(
+                                                padding: const EdgeInsets.symmetric(horizontal: 35),
+                                                child: Text(
+                                                  '正解:\n${item['truePoint']}pt',
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(
+                                                    fontFamily: 'Murecho',
+                                                    fontWeight: FontWeight.w400,
+                                                    fontSize: 20,
                                                   ),
                                                 ),
-                                              ],
+                                              ),
+                                              Padding(
+                                                padding: const EdgeInsets.symmetric(horizontal: 35),
+                                                child: Text(
+                                                  '不正解:\n${item['falsePoint']}pt',
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(
+                                                    fontFamily: 'Murecho',
+                                                    fontWeight: FontWeight.w400,
+                                                    fontSize: 20,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          SizedBox(height: _height * 0.02),
+                                          Text(
+                                            '注意:\n${item['carful']}',
+                                            textAlign: TextAlign.center,
+                                            softWrap: true,
+                                            style: TextStyle(
+                                              fontFamily: 'Murecho',
+                                              fontWeight: FontWeight.w400,
+                                              fontSize: 20,
                                             ),
-                                            SizedBox(
-                                              height: _height * 0.02,
-                                            ),
-                                            //線
-                                            Divider(
-                                              color:  Color.fromRGBO(36, 7, 255, 1),
-                                              thickness: 2,
-                                              height: _height * 0.02,
-                                              indent: 20,
-                                              endIndent: 20,
-                                            ),
-                                            SizedBox(
-                                              height: _height * 0.02,
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    }
-                                  ),
+                                          ),
+                                          SizedBox(height: _height * 0.02),
+                                          Column(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: <Widget>[
+                                              SizedBox(height: _height * 0.01),
+                                              SizedBox(
+                                                width: _width * 0.95,
+                                                child: TextFormField(
+                                                  maxLength: 50,
+                                                  onChanged: (text) {
+                                                    setState(() {
+                                                      model.setGuess(text);
+                                                      item['newGuess'] = model.newGuess;
+                                                      if (item['newGuess'] == '' || item['newGuess'] == null) {
+                                                        item['newGuessBool'] = true;
+                                                        editPoint += 1;
+                                                      } else if (item['newGuess'] != '' || item['newGuess'] != null) {
+                                                        if (item['newGuessBool'] == true) {
+                                                          item['newGuessBool'] = false;
+                                                          editPoint -= 1;
+                                                        }
+                                                        if (text.length > 50) {
+                                                          if (item['newGuessBool'] == false) {
+                                                            item['newGuessBool'] = true;
+                                                            editPoint += 1;
+                                                          }
+                                                        } else if (text.length <= 50) {
+                                                          if (item['newGuessBool'] == true) {
+                                                            item['newGuessBool'] = false;
+                                                            editPoint -= 1;
+                                                          }
+                                                        }
+                                                      }
+                                                    });
+                                                  },
+                                                  cursorColor: const Color.fromRGBO(36, 7, 255, 1),
+                                                  controller: model.guessController,
+                                                  decoration: const InputDecoration(
+                                                    isDense: true,
+                                                    focusedBorder: OutlineInputBorder(
+                                                      borderSide: BorderSide(color: Color.fromRGBO(36, 7, 255, 1)),
+                                                    ),
+                                                    hintText: '回答を入力してください',
+                                                    hintStyle: TextStyle(color: Colors.black38),
+                                                    border: OutlineInputBorder(),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          SizedBox(height: _height * 0.02),
+                                          Divider(
+                                            color: const Color.fromRGBO(36, 7, 255, 1),
+                                            thickness: 2,
+                                            height: _height * 0.02,
+                                            indent: 20,
+                                            endIndent: 20,
+                                          ),
+                                          SizedBox(height: _height * 0.02),
+                                        ],
+                                      ),
+                                    );
+                                  }),
                                 );
                               }
-                            }
-                        ),
+                            }),
                       ],
                     ),
                   ),
@@ -450,51 +394,46 @@ class _AnswerEditPageState extends State<AnswerEditPage> {
               ),
               Align(
                 alignment: Alignment.bottomCenter,
-                child:
-                Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     ElevatedButton(
-                        child:Align(
-                            alignment: Alignment(0, -0.2),
-                            child: Murecho('キャンセル', 20)
-                        ),
-                        onPressed: () {
+                        style: BlackButtonStyle(_width * 0.45, _height * 0.07),
+                        onPressed: _isNavigating ? null : () {
                           Navigator.of(context).pop();
                         },
-                        style: BlackButtonStyle(_width * 0.45 , _height * 0.07)
-                    ),
-                    SizedBox(
-                      width: _width * 0.02,
-                    ),
+                        child: Align(
+                            alignment: const Alignment(0, -0.2),
+                            child: Murecho('キャンセル', 20))),
+                    SizedBox(width: _width * 0.02),
                     ElevatedButton(
-                        child:Align(
-                            alignment: Alignment(0, -0.2),
-                            child: Murecho('確認する', 20)
-                        ),
-                        onPressed: editPoint != 0? null :()async{
-                          Navigator.of(context).push(MaterialPageRoute(
-                            settings: RouteSettings(name: '/AnswerRecheckPage'),
+                        style: BlueButtonStyle(_width * 0.45, _height * 0.07),
+                        // 連打防止ガード
+                        onPressed: (editPoint != 0 || _isNavigating)
+                            ? null
+                            : () async {
+                          setState(() => _isNavigating = true);
+                          await Navigator.of(context).push(MaterialPageRoute(
+                            settings: const RouteSettings(name: '/AnswerRecheckPage'),
                             builder: (context) => AnswerRecheckPage(
                               title: title,
                               startTime: startTime,
                               timeLimit: timeLimit,
                               list: list,
-                              myid:myid,
+                              myid: myid,
                               roomid: roomid,
                               queid: queid,
                             ),
                           ));
+                          if (mounted) setState(() => _isNavigating = false);
                         },
-                        style: BlueButtonStyle(_width * 0.45, _height * 0.07)
-                    ),
+                        child: Align(
+                            alignment: const Alignment(0, -0.2),
+                            child: Murecho('確認する', 20))),
                   ],
                 ),
-
               ),
-              SizedBox(
-                height: _height * 0.02,
-              ),
+              SizedBox(height: _height * 0.02),
             ],
           ),
         ),

@@ -38,14 +38,11 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
   final owner = true;
   final uid = FirebaseAuth.instance.currentUser!.uid;
 
-  // `_reloadData` は `onRefresh` で直接モデルを呼び出すため不要になります。
-  // `didChangeAppLifecycleState` からもリロード処理を削除し、
-  // ユーザーの明示的なアクション（Pull to Refresh）でデータを更新するようにします。
-
   @override
   Widget build(BuildContext context) {
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
+
     return ChangeNotifierProvider<RoomMyModel>(
       create:(_) => RoomMyModel(id: widget.id)..initializeData(),
       child: Consumer<RoomMyModel>(
@@ -61,305 +58,251 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
               return _buildRoomDeletedView(context, _width, _height);
             }
 
-            // `_reloadData` の代わりに、画面遷移後にモデルのメソッドを直接呼び出すコールバックを作成します。
+            // データ更新用コールバック
             final reloadCallback = () => model.initializeData();
 
             return Stack(
               children: [
-                Stack(
-                  children: [
-                    DefaultTabController(
-                      length: 3,
-                      child: Scaffold(
-                        appBar:AppBar(
-                          iconTheme: IconThemeData(color: Colors.white),
-                          backgroundColor: Color.fromRGBO(131, 6, 255, 1),
-                          title: Text(
-                            textAlign: TextAlign.center,
-                            '${model.roomname ?? '読み込み中...'}',
-                            style: TextStyle(
-                                fontFamily: 'Murecho',
-                                fontWeight: FontWeight.w400,
-                                fontSize: 20,
-                                color: Colors.white
-                            ),
-                          ),
-                          centerTitle: true,
+                DefaultTabController(
+                  length: 3,
+                  child: Scaffold(
+                    appBar: AppBar(
+                      iconTheme: const IconThemeData(color: Colors.white),
+                      backgroundColor: const Color.fromRGBO(131, 6, 255, 1),
+                      title: Text(
+                        model.roomname ?? '読み込み中...',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontFamily: 'Murecho',
+                            fontWeight: FontWeight.w400,
+                            fontSize: 20,
+                            color: Colors.white
                         ),
-                        body: NestedScrollView(
-                          headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
-                            return <Widget>[
-                              SliverList(
-                                delegate: SliverChildListDelegate(
-                                  [
-                                    Column(
-                                      children: [
-                                        SizedBox(height: _height * 0.01,),
-                                        Text(
-                                          textAlign: TextAlign.center,
-                                          '主催者',
-                                          style: TextStyle(
+                      ),
+                      centerTitle: true,
+                    ),
+                    body: NestedScrollView(
+                      headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
+                        return <Widget>[
+                          SliverList(
+                            delegate: SliverChildListDelegate(
+                              [
+                                Column(
+                                  children: [
+                                    SizedBox(height: _height * 0.01),
+                                    const Text(
+                                      '主催者',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(fontFamily: 'Murecho'),
+                                    ),
+                                    GestureDetector(
+                                      child: SizedBox(
+                                        height: 90,
+                                        width: 90,
+                                        child: widget.icon != '' && widget.icon != null
+                                            ? CircleAvatar(
+                                          radius: 40,
+                                          backgroundColor: Colors.white,
+                                          backgroundImage: NetworkImage('${widget.icon}'),
+                                        )
+                                            : const Icon(Icons.account_circle, color: Colors.grey, size: 90),
+                                      ),
+                                      onTap: () {},
+                                    ),
+                                    SizedBox(height: _height * 0.02),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          model.roomsub ?? '',
+                                          style: const TextStyle(
                                             fontFamily: 'Murecho',
+                                            fontWeight: FontWeight.w400,
+                                            fontSize: 18,
                                           ),
                                         ),
-                                        GestureDetector(
-                                          child: SizedBox(
-                                            height: 90,
-                                            width: 90,
-                                            child:
-                                            widget.icon != '' && widget.icon != null ?
-                                            CircleAvatar(
-                                              radius: 40,
-                                              backgroundColor: Colors.white,
-                                              backgroundImage: NetworkImage('${widget.icon!}'),
-                                            ) :
-                                            Icon(
-                                              Icons.account_circle,
-                                              color: Colors.grey,
-                                              size: 90,
-                                            ),
-                                          ),
-                                          onTap: () async {
-                                          },
-                                        ),
-                                        SizedBox(
-                                          height: _height * 0.02,
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                                          child: Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: Text(
-                                              '${model.roomsub ?? ''}',
+                                      ),
+                                    ),
+                                    SizedBox(height: _height * 0.02),
+                                    Visibility(
+                                      visible: model.rankname != null,
+                                      child: RankEvent(
+                                        pushId: widget.pushId,
+                                        myid: uid,
+                                        roomid: widget.id,
+                                        rankid: '${model.rankid}',
+                                        plan: '${model.rankplan}',
+                                        rankname: '${model.rankname}',
+                                        onPressed: () => reloadCallback(),
+                                      ),
+                                    ),
+                                    ElevatedButton(
+                                      onPressed: () async {
+                                        await Navigator.of(context).push(
+                                            MaterialPageRoute(
+                                              settings: model.plan == 'リミットプラン'
+                                                  ? const RouteSettings(name: '/RoomOwnerLimitPage')
+                                                  : const RouteSettings(name: '/RoomOwnerSpreadPage'),
+                                              builder: (context) => model.plan == 'リミットプラン'
+                                                  ? RoomOwnerLimitPage(
+                                                  pushId: widget.pushId,
+                                                  id: widget.id,
+                                                  roomname: '${model.roomname}',
+                                                  roomsub: '${model.roomsub}',
+                                                  roompassword: '${model.roompassword}',
+                                                  openlimit: '${model.openlimit}',
+                                                  plan: '${model.plan}',
+                                                  queCount: model.queCount,
+                                                  queLimit: model.queLimit,
+                                                  peopleCount: model.peopleCount,
+                                                  peopleLimit: model.peopleLimit,
+                                                  cap: model.cap)
+                                                  : RoomOwnerSpreadPage(
+                                                  pushId: widget.pushId,
+                                                  id: widget.id,
+                                                  roomname: '${model.roomname}',
+                                                  roomsub: '${model.roomsub}',
+                                                  roompassword: '${model.roompassword}',
+                                                  openlimit: '${model.openlimit}',
+                                                  plan: '${model.plan}',
+                                                  queCount: model.queCount,
+                                                  queLimit: model.queLimit,
+                                                  peopleCount: model.peopleCount,
+                                                  peopleLimit: model.peopleLimit,
+                                                  cap: model.cap),
+                                            ));
+                                        reloadCallback();
+                                      },
+                                      style: PurpleButtonStyle(_width * 0.95, _height * 0.07),
+                                      child: Murecho('利用状況を確認、編集する', 25),
+                                    ),
+                                    SizedBox(height: _height * 0.02),
+                                    Visibility(
+                                      visible: model.queListNullCheck == true,
+                                      child: Center(
+                                        child: Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            SizedBox(height: _height * 0.1),
+                                            const Text(
+                                              '右下のアイコンから\nイベントを作成しましょう',
+                                              textAlign: TextAlign.center,
+                                              overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
+                                                color: Colors.black38,
                                                 fontFamily: 'Murecho',
-                                                fontWeight: FontWeight.w400,
-                                                fontSize: 18,
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 15,
                                               ),
                                             ),
-                                          ),
+                                          ],
                                         ),
-                                        SizedBox(
-                                          height: _height * 0.02,
-                                        ),
-                                        Visibility(
-                                          visible: model.rankname != null,
-                                          child: RankEvent(
-                                            pushId: widget.pushId,
-                                            myid: uid,
-                                            roomid: '${widget.id}',
-                                            rankid: '${model.rankid}',
-                                            plan: '${model.rankplan}',
-                                            rankname: '${model.rankname}',
-                                            onPressed: (){
-                                              reloadCallback();
-                                            },),
-                                        ),
-                                        ElevatedButton(
-                                          onPressed: ()async{
-                                            await Navigator.of(context).push(
-                                                MaterialPageRoute(
-                                                  settings: model.plan == 'リミットプラン'?RouteSettings(name: '/RoomOwnerLimitPage'):RouteSettings(name: '/RoomOwnerSpreadPage'),
-                                                  builder: (context) => model.plan == 'リミットプラン'
-                                                      ? RoomOwnerLimitPage(
-                                                      pushId: widget.pushId,
-                                                      id: widget.id,
-                                                      roomname: '${model.roomname}',
-                                                      roomsub: '${model.roomsub}',
-                                                      roompassword: '${model.roompassword}',
-                                                      openlimit:'${model.openlimit}',
-                                                      plan:'${model.plan}',
-                                                      queCount: model.queCount,
-                                                      queLimit: model.queLimit,
-                                                      peopleCount: model.peopleCount,
-                                                      peopleLimit: model.peopleLimit,
-                                                      cap: model.cap)
-                                                      : RoomOwnerSpreadPage(
-                                                      pushId: widget.pushId,
-                                                      id: widget.id,
-                                                      roomname: '${model.roomname}',
-                                                      roomsub: '${model.roomsub}',
-                                                      roompassword: '${model.roompassword}',
-                                                      openlimit:'${model.openlimit}',
-                                                      plan:'${model.plan}',
-                                                      queCount: model.queCount,
-                                                      queLimit: model.queLimit,
-                                                      peopleCount: model.peopleCount,
-                                                      peopleLimit: model.peopleLimit,
-                                                      cap: model.cap
-                                                  ),
-                                                ));
-                                            reloadCallback();
-                                          },
-                                          child: Murecho('利用状況を確認、編集する', 25),
-                                          style: PurpleButtonStyle
-                                            (
-                                              _width * 0.95, _height  * 0.07),
-                                        ),
-                                        SizedBox(
-                                          height: _height * 0.02,
-                                        ),
-                                        Visibility(
-                                          visible: model.queListNullCheck == true,
-                                          child: Center(
-                                            child:
-                                            Column(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                SizedBox(
-                                                  height: _height * 0.1,
-                                                ),
-                                                Text(
-                                                  overflow: TextOverflow.ellipsis,
-                                                  textAlign: TextAlign.center,
-                                                  '${'右下のアイコンから\nイベントを作成しましょう'}',
-                                                  style: const TextStyle(
-                                                    color: Colors.black38,
-                                                    fontFamily: 'Murecho',
-                                                    fontWeight: FontWeight.w600,
-                                                    fontSize: 15,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                      ),
                                     ),
                                   ],
-                                ),
-                              ),
-                            ];
-                          },
-                          body: RefreshIndicator(
-                            onRefresh: () async {
-                              // `onRefresh` で直接モデルのメソッドを呼び出す
-                              await model.initializeData();
-                            },
-                            child: Stack(
-                              children: [
-                                SingleChildScrollView(
-                                  child: Column(
-                                    children: [
-                                      ListView.builder(
-                                          shrinkWrap: true,
-                                          physics: NeverScrollableScrollPhysics(),
-                                          itemCount: model.list.length,
-                                          itemBuilder: (BuildContext context, int index) {
-                                            var item = model.list[index];
-                                            return Column(
-                                              children: [
-                                                _buildEventItem(item, model, reloadCallback), // reloadCallbackを渡す
-                                                SizedBox(height: _height * 0.02),
-                                              ],
-                                            );
-                                          }
-                                      ),
-                                      Visibility(
-                                        visible: model.dataCount != model.list.length && model.list.isNotEmpty && model.dataCount != null,
-                                        child: TextButton(
-                                          onPressed:(){
-                                            model.fetchReQueList(widget.id);
-                                          },
-                                          child: Text(
-                                            textAlign: TextAlign.center,
-                                            'さらに読み込む',
-                                            style: TextStyle(
-                                              fontFamily: 'Murecho',
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 20,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      SizedBox(
-                                        height:  _height * 0.1,
-                                      )
-                                    ],
-                                  ),
                                 ),
                               ],
                             ),
                           ),
+                        ];
+                      },
+                      body: RefreshIndicator(
+                        onRefresh: () async => await model.initializeData(),
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          child: Column(
+                            children: [
+                              ListView.builder(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  itemCount: model.list.length,
+                                  itemBuilder: (BuildContext context, int index) {
+                                    var item = model.list[index];
+                                    return Column(
+                                      children: [
+                                        _buildEventItem(item, model, reloadCallback),
+                                        SizedBox(height: _height * 0.02),
+                                      ],
+                                    );
+                                  }
+                              ),
+                              Visibility(
+                                visible: model.dataCount != model.list.length && model.list.isNotEmpty && model.dataCount != null,
+                                child: TextButton(
+                                  onPressed: () => model.fetchReQueList(widget.id),
+                                  child: const Text(
+                                    'さらに読み込む',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: 'Murecho',
+                                      fontWeight: FontWeight.w400,
+                                      fontSize: 20,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(height: _height * 0.1)
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                    Column(
-                      children: [
-                        Expanded(child: SizedBox()),
-                        Row(
-                          verticalDirection: VerticalDirection.up,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Expanded(child: SizedBox()),
-                            Container(
-                              child: FloatingActionButton(
-                                backgroundColor: Color.fromRGBO(190, 2, 255, 1),
-                                heroTag:'rank',
-                                onPressed: () async {
-                                  await pushScreen<dynamic>(
-                                    context,
-                                    screen: RankMakeSelectPage(
-                                        roomname: model.roomname,
-                                        openlimit: model.openlimit,
-                                        roomid: widget.id),
-                                    withNavBar: false,
-                                  );
-                                  reloadCallback();
-                                },
-                                tooltip: 'Increment',
-                                child: Icon(
-                                  Icons.emoji_events_outlined,
-                                  color: Colors.white,),
-                              ),
-                            ),
-                            SizedBox(
-                              width: _width * 0.02,
-                            ),
-                            Container(
-                              child: FloatingActionButton(
-                                backgroundColor: Color.fromRGBO(36, 7, 255, 1),
-                                heroTag:'add',
-                                onPressed: () async {
-                                  await showDialog<void>(
-                                      context: context,
-                                      builder: (context) {
-                                        return QueMakeSelectDialog(
-                                          pushId:widget.pushId,
-                                          openlimit: model.openlimit,
-                                          icon: '${widget.icon}',
-                                          queCount: model.queCount,
-                                          queLimit: model.queLimit,
-                                          roomname: model.roomname,
-                                          id: widget.id,
-                                          queList: [],
-                                        );
-                                      });
-                                  reloadCallback();
-                                },
-                                tooltip: 'Increment',
-                                child: Icon(Icons.add,
-                                  color: Colors.white,),
-                              ),
-                            ),
-                            SizedBox(
-                              width: _width * 0.02,
-                            ),
-                          ],
-                        ),
-                        SizedBox(
-                          height: _height * 0.1,
-                        )
-                      ],
-                    ),
-                  ],
+                  ),
+                ),
+                // FloatingActionButtons
+                Positioned(
+                  right: _width * 0.02,
+                  bottom: _height * 0.1,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FloatingActionButton(
+                        backgroundColor: const Color.fromRGBO(190, 2, 255, 1),
+                        heroTag: 'rank',
+                        onPressed: () async {
+                          await pushScreen<dynamic>(
+                            context,
+                            screen: RankMakeSelectPage(
+                                roomname: model.roomname,
+                                openlimit: model.openlimit,
+                                roomid: widget.id),
+                            withNavBar: false,
+                          );
+                          reloadCallback();
+                        },
+                        child: const Icon(Icons.emoji_events_outlined, color: Colors.white),
+                      ),
+                      SizedBox(width: _width * 0.02),
+                      FloatingActionButton(
+                        backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
+                        heroTag: 'add',
+                        onPressed: () async {
+                          await showDialog<void>(
+                              context: context,
+                              builder: (context) {
+                                return QueMakeSelectDialog(
+                                  pushId: widget.pushId,
+                                  openlimit: model.openlimit,
+                                  icon: '${widget.icon}',
+                                  queCount: model.queCount,
+                                  queLimit: model.queLimit,
+                                  roomname: model.roomname,
+                                  id: widget.id,
+                                  queList: [],
+                                );
+                              });
+                          reloadCallback();
+                        },
+                        child: const Icon(Icons.add, color: Colors.white),
+                      ),
+                    ],
+                  ),
                 ),
                 if(model.isLoading && model.list.isEmpty)
                   Container(
                     color: Colors.black.withOpacity(0.3),
-                    child: Center(
-                      child: CircularProgressIndicator(),
-                    ),
+                    child: const Center(child: CircularProgressIndicator()),
                   ),
               ],
             );
@@ -368,7 +311,6 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
     );
   }
 
-  // _buildEventItem とその先のメソッドに `reloadCallback` を渡す
   Widget _buildEventItem(Map<String, dynamic> item, RoomMyModel model, VoidCallback reloadCallback) {
     final nowtime = DateTime.now();
     final endTime = (item['endTime'] as Timestamp?)?.toDate();
@@ -376,31 +318,23 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
 
     if (startTime != null && endTime != null && !startTime.isAtSameMomentAs(endTime)) {
       if (endTime.isAfter(nowtime)) {
-        if (item['newOrNow'] == 'now') {
-          return _buildQNowEventItem(item, model, reloadCallback);
-        } else {
-          return _buildQNewEventItem(item, model, reloadCallback);
-        }
+        return item['newOrNow'] == 'now'
+            ? _buildQNowEventItem(item, model, reloadCallback)
+            : _buildQNewEventItem(item, model, reloadCallback);
       } else {
-        if (item['fin'] != true) {
-          return _buildQFinAnswerEventItem(item,model, reloadCallback);
-        } else {
-          return _buildQFinEventItem(item,model, reloadCallback);
-        }
+        return item['fin'] != true
+            ? _buildQFinAnswerEventItem(item, model, reloadCallback)
+            : _buildQFinEventItem(item, model, reloadCallback);
       }
     } else {
       if (item['finhand'] != true) {
-        if (item['newOrNow'] == 'now') {
-          return _buildQNowEventItem(item, model, reloadCallback);
-        } else {
-          return _buildQNewEventItem(item, model, reloadCallback);
-        }
+        return item['newOrNow'] == 'now'
+            ? _buildQNowEventItem(item, model, reloadCallback)
+            : _buildQNewEventItem(item, model, reloadCallback);
       } else {
-        if (item['fin'] != true) {
-          return _buildQFinAnswerEventItem(item,model, reloadCallback);
-        } else {
-          return _buildQFinEventItem(item, model, reloadCallback);
-        }
+        return item['fin'] != true
+            ? _buildQFinAnswerEventItem(item, model, reloadCallback)
+            : _buildQFinEventItem(item, model, reloadCallback);
       }
     }
   }
@@ -409,8 +343,7 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: Color.fromRGBO(131, 6, 255, 1),
-        title: Text(''),
+        backgroundColor: const Color.fromRGBO(131, 6, 255, 1),
         automaticallyImplyLeading: false,
       ),
       body: Center(
@@ -428,13 +361,11 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
             ),
             SizedBox(height: height * 0.03),
             ElevatedButton(
-              child: Murecho('戻る', 20),
-              onPressed: () {
-                if (Navigator.canPop(context)) {
-                  Navigator.of(context).pop();
-                }
-              },
               style: BlackButtonStyle(width * 0.45, height * 0.07),
+              onPressed: () {
+                if (Navigator.canPop(context)) Navigator.of(context).pop();
+              },
+              child: Murecho('戻る', 20),
             ),
           ],
         ),
@@ -445,44 +376,46 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
   Widget _buildQNowEventItem(Map<String, dynamic> item, RoomMyModel model, VoidCallback reloadCallback) {
     return QNowOwnerEvent(
       icon: item['icon'],
-      peopleLimit: item['peopleLimit'], // ★
-      peopleCount: item['peopleCount'], // ★
+      peopleLimit: item['peopleLimit'],
+      peopleCount: item['peopleCount'],
       myid: uid,
       roomid: widget.id,
       queid: item['id'],
       title: item['title'],
       sub: item['sub'],
-      startTime:item['startTime'],
+      startTime: item['startTime'],
       timeLimit: item['endTime'],
       finhand: item['finhand'],
       qCount: item['queCount'],
-      onPressed: () async{
-        await Navigator.of(context).push(
+      onPressed: () async {
+        // ★修正点：戻り値を待機
+        final success = await Navigator.of(context).push<bool>(
             MaterialPageRoute(
-              settings: RouteSettings(name: '/AnswerOwnerCheckPage'),
+              settings: const RouteSettings(name: '/AnswerOwnerCheckPage'),
               builder: (context) => AnswerOwnerCheckPage(
                 queCount: item['queCount'],
                 title: item['title'],
                 sub: item['sub'],
                 startTime:item['startTime'],
                 timeLimit: item['endTime'],
-                peopleLimit: item['peopleLimit'], // ★
-                peopleCount: item['peopleCount'], // ★
-                myid:  uid,
-                roomid:widget.id,
+                peopleLimit: item['peopleLimit'],
+                peopleCount: item['peopleCount'],
+                myid: uid,
+                roomid: widget.id,
                 queid: item['id'],
                 finhand: item['finhand'],
                 quepassword: item['quepassword'],),
             ));
+        // successがtrueでもそうでなくても、戻ってきたらリロードして最新状態を反映
         reloadCallback();
       },
       ownerOnPressed: () async {
         await Navigator.of(context).push(
             MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerCheckPage'),
+              settings: const RouteSettings(name: '/OwnerCheckPage'),
               builder: (context) => OwnerCheckPage(
-                peopleLimit: item['peopleLimit'], // ★
-                peopleCount: item['peopleCount'], // ★
+                peopleLimit: item['peopleLimit'],
+                peopleCount: item['peopleCount'],
                 myid: uid,
                 roomid: widget.id,
                 queid: item['id'],
@@ -505,28 +438,29 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
       now: model.now,
       icon: item['icon'],
       ownerBool: true,
-      peopleLimit: item['peopleLimit'], // ★
-      peopleCount: item['peopleCount'], // ★
+      peopleLimit: item['peopleLimit'],
+      peopleCount: item['peopleCount'],
       myid: uid,
-      roomid:widget.id,
+      roomid: widget.id,
       queid: item['id'],
       title: item['title'],
       startTime: item['startTime'],
       timeLimit: item['endTime'],
-      finhand :item['finhand'],
+      finhand: item['finhand'],
       qCount: item['queCount'],
-      onPressed: () async{
-        await Navigator.of(context).push(
+      onPressed: () async {
+        // ★修正点：OwnerQueSubscribePage からのバトンを受け取る
+        final success = await Navigator.of(context).push<bool>(
             MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerQueSubscribePage'),
+              settings: const RouteSettings(name: '/OwnerQueSubscribePage'),
               builder: (context) => OwnerQueSubscribePage(
-                title:item['title'],
-                sub:item['sub'],
+                title: item['title'],
+                sub: item['sub'],
                 queCount: item['queCount'],
                 startTime: item['startTime'],
                 timeLimit: item['endTime'],
-                peopleLimit: item['peopleLimit'] ?? 0, // ★
-                peopleCount: item['peopleCount'], // ★
+                peopleLimit: item['peopleLimit'] ?? 0,
+                peopleCount: item['peopleCount'],
                 myid: uid,
                 roomid: widget.id,
                 queid: item['id'],
@@ -534,15 +468,16 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
                 delete: item['delete'],
               ),
             ));
+        // 回答が完了して戻ってきた際、即座にリストを更新する
         reloadCallback();
       },
       ownerOnPressed:() async {
         await Navigator.of(context).push(
             MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerCheckPage'),
+              settings: const RouteSettings(name: '/OwnerCheckPage'),
               builder: (context) => OwnerCheckPage(
-                peopleLimit: item['peopleLimit'], // ★
-                peopleCount: item['peopleCount'], // ★
+                peopleLimit: item['peopleLimit'],
+                peopleCount: item['peopleCount'],
                 myid: uid,
                 roomid: widget.id,
                 queid: item['id'],
@@ -564,8 +499,8 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
   Widget _buildQFinAnswerEventItem(Map<String, dynamic> item, RoomMyModel model, VoidCallback reloadCallback) {
     return QFinAnswerOwnerEvent(
       icon: item['icon'],
-      peopleLimit: item['peopleLimit'], // ★
-      peopleCount: item['peopleCount'], // ★
+      peopleLimit: item['peopleLimit'],
+      peopleCount: item['peopleCount'],
       myid: uid,
       roomid: widget.id,
       queid: item['id'],
@@ -576,12 +511,13 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
       openlimit: model.openlimit,
       qCount: item['queCount'],
       finhand: item['finhand'],
-      date: item['date'], fin: item['fin'],
+      date: item['date'],
+      fin: item['fin'],
       cancel: item['cancel'],
       ownerOnPressed1: () async {
         await Navigator.of(context).push(
             MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerAnswerPage'),
+              settings: const RouteSettings(name: '/OwnerAnswerPage'),
               builder: (context) => OwnerAnswerPage(
                 title:item['title'],
                 queCount: item['queCount'],
@@ -599,10 +535,10 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
       ownerOnPressed2: () async {
         await Navigator.of(context).push(
             MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerCheckPage'),
+              settings: const RouteSettings(name: '/OwnerCheckPage'),
               builder: (context) => OwnerCheckPage(
-                peopleLimit: item['peopleLimit'], // ★
-                peopleCount: item['peopleCount'], // ★
+                peopleLimit: item['peopleLimit'],
+                peopleCount: item['peopleCount'],
                 myid: uid,
                 roomid: widget.id,
                 queid: item['id'],
@@ -622,8 +558,8 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
   Widget _buildQFinEventItem(Map<String, dynamic> item, RoomMyModel model, VoidCallback reloadCallback) {
     return QFinOwnerEvent(
       icon: item['icon'],
-      peopleLimit: item['peopleLimit'], // ★
-      peopleCount: item['peopleCount'], // ★
+      peopleLimit: item['peopleLimit'],
+      peopleCount: item['peopleCount'],
       myid: uid,
       roomid: widget.id,
       queid: item['id'],
@@ -639,10 +575,10 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
       onPressed1: () async {
         await Navigator.of(context).push(
             MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerCheckPage'),
+              settings: const RouteSettings(name: '/OwnerCheckPage'),
               builder: (context) => OwnerCheckPage(
-                peopleLimit: item['peopleLimit'], // ★
-                peopleCount: item['peopleCount'], // ★
+                peopleLimit: item['peopleLimit'],
+                peopleCount: item['peopleCount'],
                 myid: uid,
                 roomid: widget.id,
                 queid: item['id'],
@@ -659,7 +595,7 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
       onPressed2: () async{
         await Navigator.of(context).push(
             MaterialPageRoute(
-              settings: RouteSettings(name: '/OwnerAnswerFinPage'),
+              settings: const RouteSettings(name: '/OwnerAnswerFinPage'),
               builder: (context) => OwnerAnswerFinPage(
                 myid: uid,
                 roomid: widget.id,
@@ -675,5 +611,4 @@ class _RoomMyPageState extends State<RoomMyPage> with WidgetsBindingObserver {
       },);
   }
 }
-
 

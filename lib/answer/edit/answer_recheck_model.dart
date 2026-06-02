@@ -9,77 +9,90 @@ import 'package:qganizer/stock/stock_event_page.dart';
 
 import '../../domain/roominfo.dart';
 
-class AnswerRecheckModel extends ChangeNotifier{
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:qganizer/domain/quecontentinfo.dart';
+import 'package:qganizer/domain/wordguessinfo.dart';
+import 'package:qganizer/stock/stock_event_page.dart';
+import '../../domain/roominfo.dart';
 
-  //登録時に入るデータ
-  String? title;
-  String? sub;
+class AnswerRecheckModel extends ChangeNotifier {
+  // 登録時に入るデータ
   String? myid;
   String? queid;
   String? roomid;
-  var guessList;
+  dynamic guessList;
 
-  int? queLimit;
-  var voteCount;
-
-  String? guessId;
-  String? guessData;
-  int? guessCount;
-
-  String? newGuessId;
-  String? newGuessData;
-  int? newGuessCount;
-
-  Timestamp? now;
-  Timestamp? timeLimit;
-
+  // 状態管理用
   bool? delete;
   bool? finhand;
   bool? finalGudgeBool;
-
-  List<RoomInfo>? roominfo;
-
-  List<QueContentInfo> ? quecontentinfo;
-
-  List<WordGuessInfo> ? wordguessinfo;
-  List<WordGuessInfo> ? newwordguessinfo;
-
-  DateTime nowtime = DateTime.now();
-
-  List list = [];//引数に現在日時
-
   bool isLoading = false;
 
-  void startLoading(){
+  final FirebaseFunctions functions =
+  FirebaseFunctions.instanceFor(region: "asia-northeast1");
+
+  void startLoading() {
     isLoading = true;
     notifyListeners();
   }
 
-  void endingLoading(){
+  void endingLoading() {
     isLoading = false;
     notifyListeners();
   }
-  Future gudgefinhand(myid,roomid,queid) async {
-    final snapshots =
-    await FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid).get();
-    final data = snapshots.data();
-    final Map<String, dynamic> makeque = data?['makeque'];
-    finhand = makeque['finhand'];
-    if (data?['delete'] == true) {
-      delete = true;
+
+  /// サーバーの最新ステータス（削除や手動終了）を確認
+  Future<void> gudgefinhand(String? myid, String? roomid, String? queid) async {
+    if (myid == null || roomid == null || queid == null) return;
+
+    try {
+      final snapshots = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(myid)
+          .collection('hostRoom')
+          .doc(roomid)
+          .collection('que')
+          .doc(queid)
+          .get();
+
+      final data = snapshots.data();
+      if (data == null) return;
+
+      if (data['delete'] == true) {
+        delete = true;
+      }
+
+      final Map<String, dynamic>? makeque = data['makeque'];
+      if (makeque != null) {
+        finhand = makeque['finhand'];
+      }
       notifyListeners();
+    } catch (e) {
+      debugPrint("ステータス確認エラー: $e");
     }
   }
 
+  /// 回答を確定させる（Cloud Functions 経由）
   Future<void> makeanswer(BuildContext context, Timestamp timeLimit) async {
-    startLoading();
-    try {
-      final HttpsCallable callable = functions.httpsCallable('updateAnswer');
+    // 1. 二重送信防止ガード
+    if (isLoading) return;
 
-      final List<Map<String, dynamic>> cleanList = (guessList as List).map((que) {
+    startLoading();
+    finalGudgeBool = null; // 判定状態をリセット
+
+    try {
+      // タイムアウトを30秒に明示的に設定（Cold Start対策）
+      final HttpsCallable callable = functions.httpsCallable(
+        'updateAnswer',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
+      );
+
+      // リストのクレンジング（Functionsに送る必要最小限のデータ）
+      final List<Map<String, dynamic>> cleanList =
+      (guessList as List).map((que) {
         return {
           'id': que['id'],
           'type': que['type'],
@@ -96,204 +109,60 @@ class AnswerRecheckModel extends ChangeNotifier{
         'roomid': roomid,
         'queid': queid,
         'guessList': cleanList,
-        // timeLimitStr はもはや判定には使われないが、互換性のために残す
         'timeLimitStr': timeLimit.toDate().toIso8601String(),
       });
 
-      finalGudgeBool = true; // 成功フラグ
+      finalGudgeBool = true; // 成功
 
     } on FirebaseFunctionsException catch (e) {
-      if (e.code == 'deadline-exceeded') {
-        finalGudgeBool = false;
-        // サーバーが「期限切れ」と言ってきたら、即座にダイアログを表示
-        if (context.mounted) {
+      debugPrint("Functions Error: [${e.code}] ${e.message}");
+      finalGudgeBool = false;
+
+      if (context.mounted) {
+        if (e.code == 'deadline-exceeded') {
+          // 期限切れダイアログ
           showDialog<void>(
             context: context,
             barrierDismissible: false,
             builder: (_) => TimeOverDialog(),
           );
+        } else {
+          // その他の通信エラー時の再試行ダイアログ
+          _showErrorRetryDialog(context, timeLimit);
         }
       }
-      rethrow;
     } catch (e) {
-      rethrow;
+      debugPrint("予期せぬエラー: $e");
+      finalGudgeBool = false;
+      if (context.mounted) {
+        _showErrorRetryDialog(context, timeLimit);
+      }
     } finally {
       endingLoading();
-      notifyListeners();
     }
   }
 
-  Future makeanswered() async {
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-    guessList.forEach((que)async{
-      final Map<String, dynamic> quedata =  que;
-      final doc = FirebaseFirestore.instance
-          .collection('users').doc(myid)
-          .collection('hostRoom').doc(roomid)
-          .collection('que').doc(queid)
-          .collection('queList').doc(quedata['id'])
-          .collection('users').doc(uid);
-
-      if(quedata['type'] == '選択問題') {
-        await doc.update({
-          'makeanswer':{
-            'date': nowtime,
-            'id':doc.id,
-            'vote' :quedata['newVote'],
-            'guess': quedata['guess'],
-            'title': quedata['title'],
-          }
-        },);
-
-        final snapshot =
-        await FirebaseFirestore.instance.collection('users').doc(myid)
-            .collection('hostRoom').doc(roomid).collection('que').doc(queid)
-            .collection('queList').doc(quedata['id']).get();
-        final data = snapshot.data();;
-        voteCount= data?['makecontent']['voteCount'];
-        voteCount[quedata['vote']] -= 1;
-        voteCount[quedata['newVote']] += 1;
-
-        final doc2 = FirebaseFirestore.instance
-            .collection('users').doc(myid)
-            .collection('hostRoom').doc(roomid)
-            .collection('que').doc(queid)
-            .collection('queList').doc(quedata['id']);
-
-        await doc2.update({
-          'makecontent.voteCount': voteCount,
-        },);
-      }
-      else if(quedata['type'] == '記述問題'){
-        if(quedata['newGuess'] != ''){
-          await doc. update({
-            'makeanswer.date':nowtime,
-            'makeanswer.id':doc.id,
-            'makeanswer.guess':quedata['newGuess'],
-            'makeanswer.title':quedata['title'],
-          },);
-        }else{
-          await doc.update({
-            'makeanswer.date':nowtime,
-            'makeanswer.id':doc.id,
-            'makeanswer.guess':quedata['guess'],
-            'makeanswer.title':quedata['title'],
-          },);
-        }
-
-        if(quedata['newGuess'] != ''){
-          final snapshot =
-          await FirebaseFirestore.instance
-              .collection('users').doc(myid)
-              .collection('hostRoom').doc(roomid)
-              .collection('que').doc(queid)
-              .collection('queList').doc(quedata['id'])
-              .collection('vote').where('guessData', isEqualTo: quedata['guess']).get();
-          List<WordGuessInfo>? wordguessinfo = snapshot.docs.map((DocumentSnapshot document) {
-            Map<String, dynamic> data = document.data() as Map<String, dynamic>;
-            this.guessId = data['guessId'];
-            this.guessData = data['guessData'];
-            this.guessCount = data['guessCount'];
-            final doc2 = FirebaseFirestore.instance
-                .collection('users').doc(myid)
-                .collection('hostRoom').doc(roomid)
-                .collection('que').doc(queid)
-                .collection('queList').doc(quedata['id'])
-                .collection('vote')
-                .doc(guessId);
-
-            doc2.set({
-              'guessCount': this.guessCount! - 1,
+  /// エラー時の再試行ダイアログを表示
+  void _showErrorRetryDialog(BuildContext context, Timestamp timeLimit) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('通信エラー', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: const Text('回答の送信に失敗しました。電波の良い場所で再度お試しください。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('キャンセル'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              makeanswer(context, timeLimit); // 再実行
             },
-              SetOptions(merge: true),
-            );
-            return WordGuessInfo(
-                guessId,guessData,guessCount
-            );
-          }).toList();
-          this.wordguessinfo = wordguessinfo;
-
-          final newSnapshot =
-          await FirebaseFirestore.instance.collection('users').doc(myid)
-              .collection('hostRoom').doc(roomid).collection('que').doc(queid)
-              .collection('queList').doc(quedata['id']).collection('vote')
-              .where('guessData', isEqualTo: quedata['newGuess']).get();
-          List<WordGuessInfo>? newwordguessinfo = newSnapshot.docs.map((DocumentSnapshot document) {
-            Map<String, dynamic> data = document.data() as Map<String, dynamic>;
-            this.newGuessId = data['guessId'];
-            this.newGuessCount = data['guessCount'];
-            return WordGuessInfo(
-                newGuessId,newGuessData,newGuessCount
-            );
-          }).toList();
-          this.newwordguessinfo = newwordguessinfo;
-
-          final doc2new = FirebaseFirestore.instance
-              .collection('users').doc(myid)
-              .collection('hostRoom').doc(roomid)
-              .collection('que').doc(queid)
-              .collection('queList').doc(quedata['id'])
-              .collection('vote')
-              .doc(newGuessId);
-
-          if(newGuessId == null){
-            await doc2new.set({
-              'guessId':doc2new.id,
-              'guessData':quedata['newGuess'],
-              'guessCount': 1,
-            },);
-          }else if(newGuessId != null){
-            await doc2new.update({
-              'guessId':doc2new.id,
-              'guessData':quedata['newGuess'],
-              'guessCount': this.newGuessCount! + 1,
-            },);
-          }
-        }
-      }
-    });
-
-
-    final doc = FirebaseFirestore.instance
-        .collection('users').doc(myid)
-        .collection('hostRoom').doc(roomid)
-        .collection('que').doc(queid)
-        .collection('answeredUsers').doc(uid);
-
-    await doc.update({
-      'makeanswer.date':nowtime,
-    });
-  }
-
-  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
-  Future<void> finalTimeGudge1(Timestamp timeLimit) async {
-    startLoading(); // ローディングを開始
-
-    try {
-      // 1. 作成したCloud Function 'checkTimeLimit' を呼び出す
-      final HttpsCallable callable = functions.httpsCallable('checkTimeLimit');
-
-      // 2. 引数として、比較したい期限(timeLimit)を渡す
-      final HttpsCallableResult result = await callable.call(<String, dynamic>{
-        'timeLimit': timeLimit.toDate().toIso8601String(), // Functionが受け取れる形式に変換
-      });
-
-      // 3. Functionからの結果を受け取り、判定フラグを更新する
-      final bool isInTime = result.data['isInTime'];
-      finalGudgeBool = isInTime;
-
-      print("時刻判定完了: 期限内か？ -> $finalGudgeBool");
-
-    } on FirebaseFunctionsException catch (e) {
-      print("時刻判定Functionの呼び出しに失敗しました: ${e.code} - ${e.message}");
-      // エラーの場合は安全側に倒し、期限切れ（false）として扱う
-      finalGudgeBool = false;
-    } catch (e) {
-      print("時刻判定中に予期せぬエラーが発生しました: $e");
-      finalGudgeBool = false;
-    } finally {
-      endingLoading(); // ローディングを終了
-      notifyListeners(); // UIに変更を通知
-    }
+            child: const Text('再試行する'),
+          ),
+        ],
+      ),
+    );
   }
 }

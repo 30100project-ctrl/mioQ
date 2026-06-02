@@ -23,7 +23,6 @@ class _PushPageState extends State<PushPage> {
   }
 
 
-  @override
   final formKey = GlobalKey<FormState>();
 
   bool? startTimeFree;
@@ -361,7 +360,7 @@ class _PushPageState extends State<PushPage> {
                               onPressed: () async {
                                 model.startLoading();
                                 try{
-                                  model.makeNewPushNumber();
+                                  await model.makeNewPushNumber();
                                 }finally{
                                   model.endingLoading();
                                   Navigator.of(context).pop();

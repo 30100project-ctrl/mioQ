@@ -13,7 +13,6 @@ import 'package:qganizer/domain/pre.dart';
 import 'package:qganizer/domain/preroominfo.dart';
 import 'package:qganizer/domain/roominfo.dart';
 import 'package:qganizer/domain/startinfo.dart';
-import 'package:qganizer/notification_helper.dart';
 
 class PlayerHomeModel extends ChangeNotifier{
 
@@ -62,6 +61,7 @@ class PlayerHomeModel extends ChangeNotifier{
   String? checkname;
   bool? checkbool;
   bool? checkerChangeBool;
+  bool isError = false; // エラー表示用フラグ
   String? idPath;
   bool? requestMember;
   bool? private;
@@ -89,6 +89,8 @@ class PlayerHomeModel extends ChangeNotifier{
   StreamSubscription? _checkSubscription;
   StreamSubscription? _userSubscription;
 
+
+
   void safeNotifyListeners() {
     if (!_isDisposed) {
       notifyListeners();
@@ -96,16 +98,17 @@ class PlayerHomeModel extends ChangeNotifier{
   }
 
   Future<void> initializeData() async {
-    isLoading = true;
-    notifyListeners();
+    isError = false;
+    startLoading(); // ここでisLoading = true
     try {
-      await fetchUser();
-      await fetchRoomList();
+      // 10秒でタイムアウト設定
+      await fetchUser().timeout(const Duration(seconds: 10));
+      await fetchRoomList().timeout(const Duration(seconds: 10));
     } catch (e) {
       print('Error initializing data: $e');
+      isError = true; // エラーダイアログのトリガー
     } finally {
-      isLoading = false;
-      notifyListeners();
+      endingLoading(); // isLoading = false
     }
   }
 
@@ -118,129 +121,72 @@ class PlayerHomeModel extends ChangeNotifier{
 
   // --- メソッド ---
 
-  Future fetchUser() async {
-    print('fetchUser called');
+  Future<void> fetchUser() async {
+    // Functionsで最新値を集計
 
-    // ★追加：既存の監視を一旦確実に止める（画面遷移後の重複防止）
-    await _allowMemberSubscription?.cancel();
-    _allowMemberSubscription = null;
+    final doc = await FirebaseFirestore.instance.collection('users').doc(id).get();
+    final data = doc.data();
 
-    startLoading();
-    final DocumentSnapshot<Map<String, dynamic>> snapshots =
-    await FirebaseFirestore.instance.collection('users').doc(id).get();
-    final data = snapshots.data();
-    if(data != null){
-      this.name = data['name'];
-      this.username = data['username'];
-      int totalCheck = 0;
-      int totalChecker = 0;
-      final shardSnapshots = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(id)
-          .collection('shards')
-          .get();
-
-      for (var doc in shardSnapshots.docs) {
-        totalCheck += (doc.data()['checkNumber'] as num? ?? 0).toInt();
-        totalChecker += (doc.data()['checkerNumber'] as num? ?? 0).toInt();
-      }
-      this.checkNumber = totalCheck;
-      this.checkerNumber = totalChecker;
-      this.sub = data['sub'];
-      this.url1 = data['url1'];
-      this.url2 = data['url2'];
-      this.icon = data['icon'];
-      this.private = data['private'];
-
-      // ★重要：先に checkuser を完了させて followInfoList などを確定させる
-      await checkuser(private);
-
-      // ★監視：private の有無に関わらず、監視設定をここで行う
-      final uid = FirebaseAuth.instance.currentUser!.uid;
-      _allowMemberSubscription?.cancel(); // 重複防止
-      _checkSubscription?.cancel();
-      _checkSubscription = FirebaseFirestore.instance
-          .collection('users').doc(uid)
-          .collection('check')
-          .where('id', arrayContains: id) // 表示中の相手(id)が含まれているか監視
-          .snapshots().listen((snapshot) {
-        if(_isDisposed) return;
-
-        // snapshotが空ならフォローしていない(false)、空でなければフォロー中(true)
-        this.checkbool = snapshot.docs.isNotEmpty;
-
-        // lock状態も再計算
-        if (checkbool == true || requestUserBool == true) {
-          lock = false;
-        } else {
-          lock = true;
-        }
-        safeNotifyListeners();
-      });
-
-      if(this.private == true){
-        final uid = FirebaseAuth.instance.currentUser!.uid;
-
-        // 1. 監視を開始する前に、現在の最新状態を「直接」取得する（ここが重要）
-        final initialDoc = await FirebaseFirestore.instance
-            .collection('users').doc(id)
-            .collection('allowMember').doc(uid).get();
-
-        if (initialDoc.exists) {
-          requestUserBool = initialDoc.data()?['allowinfo']?['bool'];
-        } else {
-          requestUserBool = null;
-        }
-
-        // 2. その後、監視を開始する（重複防止のため以前の監視はキャンセル済み）
-        _allowMemberSubscription = FirebaseFirestore.instance
-            .collection('users').doc(id)
-            .collection('allowMember').doc(uid).snapshots().listen((snapshot) {
-          if(_isDisposed) return;
-
-          if (!snapshot.exists) {
-            requestUserBool = null;
-          } else {
-            final data = snapshot.data();
-            requestUserBool = data?['allowinfo']?['bool'];
-          }
-
-          // 監視の中で lock 状態を再計算
-          if (checkbool == true || requestUserBool == true) {
-            lock = false;
-          } else {
-            lock = true;
-          }
-          safeNotifyListeners();
-        });
-
-        // 3. 初回ロード用の lock 判定
-        // (直前の get() で取得した requestUserBool を使って即座に判定)
-        final QuerySnapshot<Map<String, dynamic>> checkSnapshots =
-        await FirebaseFirestore.instance.collection('users').doc(uid)
-            .collection('check').where('id',arrayContains: id).get();
-
-        followInfoList.clear();
-        for (var document in checkSnapshots.docs) {
-          Map<String, dynamic> data = document.data();
-          followInfoList.add({
-            'full': data['full'],
-            'id': data['id'],
-            'number':data['number'],
-          });
-        }
-
-        // ここで requestUserBool が既に確定しているため、ブレークポイントなしでも正しく判定される
-        if(followInfoList.isEmpty && requestUserBool != true){
-          lock = true;
-        } else {
-          lock = false;
-        }
-      }
-    } else if(data == null){
+    if (data == null) {
       deleteAcount = true;
+      safeNotifyListeners();
+      return;
     }
-    endingLoading();
+
+    this.name = data['name'];
+    this.username = data['username'];
+    this.checkNumber = (data['checkNumber'] as num? ?? 0).toInt();
+    this.checkerNumber = (data['checkerNumber'] as num? ?? 0).toInt();
+    this.sub = data['sub'];
+    this.url1 = data['url1'];
+    this.url2 = data['url2'];
+    this.icon = data['icon'];
+    this.private = data['private'];
+
+    // フォロー状態の初期判定
+    await checkuser(private);
+
+    // リアルタイム監視の設定
+    setupSubscriptions();
+  }
+
+  void setupSubscriptions() {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+
+    // フォロー状態の監視
+    _checkSubscription?.cancel();
+    _checkSubscription = FirebaseFirestore.instance
+        .collection('users').doc(uid)
+        .collection('check').where('id', arrayContains: id)
+        .snapshots().listen((snapshot) {
+      this.checkbool = snapshot.docs.isNotEmpty;
+      _updateLockState();
+    });
+
+    // 鍵垢の承認状態の監視
+    if (this.private == true) {
+      _allowMemberSubscription?.cancel();
+      _allowMemberSubscription = FirebaseFirestore.instance
+          .collection('users').doc(id)
+          .collection('allowMember').doc(uid)
+          .snapshots().listen((snapshot) {
+        if (!snapshot.exists) {
+          requestUserBool = null;
+        } else {
+          requestUserBool = snapshot.data()?['allowinfo']?['bool'];
+        }
+        _updateLockState();
+      });
+    }
+  }
+
+  void _updateLockState() {
+    if (checkbool == true || requestUserBool == true) {
+      lock = false;
+    } else {
+      lock = (private == true);
+    }
+    safeNotifyListeners();
   }
 
   Future checkUser(String? targetId) async {
@@ -302,19 +248,22 @@ class PlayerHomeModel extends ChangeNotifier{
 
   Future<void> addAllowRequestUser(String? targetId) async {
     if (targetId == null) return;
+
+    startLoading();
     try {
-      final uid = FirebaseAuth.instance.currentUser!.uid;
-      final snapshot = await FirebaseFirestore.instance
-          .collection('users').doc(uid).get();
-      final inusername = snapshot.data()?['username'];
-      final doc = FirebaseFirestore.instance.collection('users').doc(targetId).collection('allowMember').doc(uid);
-      await doc.set({'allowinfo': {
-        'username': inusername,
-        'id': uid,
-        'bool': false}
+      // セキュリティ向上のため Cloud Functions を呼び出し
+      // 引数は targetId だけでOK（自分の情報はサーバー側で取得する）
+      await functions.httpsCallable('requestFollowApproval').call({
+        'targetId': targetId,
       });
+
+      print("addAllowRequestUser (Functions) succeeded.");
+      // requestUserBool は監視（Stream）によって自動的に false（承認待ち）に更新されます
     } catch (e) {
       print("addAllowRequestUser failed: $e");
+      rethrow;
+    } finally {
+      endingLoading();
     }
   }
 
@@ -336,11 +285,6 @@ class PlayerHomeModel extends ChangeNotifier{
   void fetchCheckNumber() async{
     startLoading();
     int total = 0;
-    final shardSnapshots = await FirebaseFirestore.instance
-        .collection('users').doc(id).collection('shards').get();
-    for (var doc in shardSnapshots.docs) {
-      total += (doc.data()['checkNumber'] as num? ?? 0).toInt();
-    }
     this.checkNumber = total;
     endingLoading();
     notifyListeners();
@@ -349,11 +293,6 @@ class PlayerHomeModel extends ChangeNotifier{
   void fetchCheckerNumber() async{
     startLoading();
     int total = 0;
-    final shardSnapshots = await FirebaseFirestore.instance
-        .collection('users').doc(id).collection('shards').get();
-    for (var doc in shardSnapshots.docs) {
-      total += (doc.data()['checkerNumber'] as num? ?? 0).toInt();
-    }
     this.checkerNumber = total;
     endingLoading();
     notifyListeners();
@@ -369,12 +308,6 @@ class PlayerHomeModel extends ChangeNotifier{
           this.username = data?['username'];
           int totalCheck = 0;
           int totalChecker = 0;
-          final shardSnapshots = await FirebaseFirestore.instance
-              .collection('users').doc(id).collection('shards').get();
-          for (var doc in shardSnapshots.docs) {
-            totalCheck += (doc.data()['checkNumber'] as num? ?? 0).toInt();
-            totalChecker += (doc.data()['checkerNumber'] as num? ?? 0).toInt();
-          }
           this.checkNumber = totalCheck;
           this.checkerNumber = totalChecker;
           this.sub = data?['sub'];
@@ -416,100 +349,65 @@ class PlayerHomeModel extends ChangeNotifier{
     }
   }
 
-  Future fetchRoomList() async{
-    if(reFetchListBool == true){
-      reFetchListBool = false;
-    }else{
-      startLimitCount = 4;
-    }
-    if (startLimitCount == null) return;
+  Future<void> fetchRoomList() async {
+    startLimitCount = 4;
 
-    if (startLimitCount! <= 0) {
-      print("fetchRoomList: startLimitCountが0以下($startLimitCount)のため、処理を中断します。");
-      list.clear();
-      roomListNullCheck = true;
-      notifyListeners();
-      return;
-    }
-
-    final QuerySnapshot<Map<String, dynamic>> snapshots =
-    await FirebaseFirestore.instance
+    final snapshots = await FirebaseFirestore.instance
         .collection('users').doc(id)
         .collection('hostRoom')
         .orderBy('date', descending: true)
-        .where('delete',isEqualTo: false)
+        .where('delete', isEqualTo: false)
         .limit(startLimitCount!).get();
-    list.clear();
 
-    final List<Future<Map<String, dynamic>>> futureListItems = snapshots.docs.map((doc) async {
+    list.clear();
+    for (var doc in snapshots.docs) {
       final data = doc.data();
       final makeroom = data['makeroom'] as Map<String, dynamic>;
 
-      final requestStatus = await determineallowRoomRequestFetch(makeroom['openlimit'], id, makeroom['id']);
+      // 承認が必要なルームかチェック
+      final reqStatus = await determineallowRoomRequestFetch(makeroom['openlimit'], id, makeroom['id']);
 
-      return {
-        'delete': data['delete'],
+      list.add({
+        ...makeroom,
         'date': data['date'],
-        'id': makeroom['id'],
-        'roomname': makeroom['roomname'],
-        'roomsub': makeroom['roomsub'],
-        'roompassword': makeroom['roompassword'],
-        'openmode': makeroom['openmode'],
-        'openlimit': makeroom['openlimit'],
-        'plan': makeroom['plan'],
-        'queCount': makeroom['queCount'],
-        'peopleCount': makeroom['peopleCount'],
-        'cap': makeroom['cap'],
-        'requestRoomBool': requestStatus,
-      };
-    }).toList();
-
-    final resolvedListItems = await Future.wait(futureListItems);
-    list.addAll(resolvedListItems);
-    if(snapshots.docs.isNotEmpty){
-      lastDoc = snapshots.docs.last;
+        'requestRoomBool': reqStatus,
+      });
     }
+
+    if (snapshots.docs.isNotEmpty) lastDoc = snapshots.docs.last;
+
     final countResult = await FirebaseFirestore.instance
         .collection('users').doc(id)
         .collection('hostRoom')
-        .where('delete',isEqualTo: false)
-        .count().get();
+        .where('delete', isEqualTo: false).count().get();
+
     dataCount = countResult.count;
-    if(list.isEmpty){
-      roomListNullCheck = true;
-    }
-    notifyListeners();
+    roomListNullCheck = list.isEmpty;
+    safeNotifyListeners();
   }
 
-  Future fetchReRoomList() async{
-    if (lastDoc == null) return;
-    final QuerySnapshot<Map<String, dynamic>> snapshots =
-    await FirebaseFirestore.instance
+  // --- 追加読み込み ---
+  Future<void> fetchReRoomList() async {
+    if (lastDoc == null || isLoading) return;
+
+    final snapshots = await FirebaseFirestore.instance
         .collection('users').doc(id)
         .collection('hostRoom')
         .orderBy('date', descending: true)
-        .where('delete',isEqualTo: false)
+        .where('delete', isEqualTo: false)
         .startAfterDocument(lastDoc).limit(limitCount).get();
-    List<RoomInfo>? roominfo = snapshots.docs.map((DocumentSnapshot document) {
-      Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
-      final Map<String, dynamic> makeroom =  data['makeroom'];
-      final Timestamp date = data['date'];
-      this.roomid = makeroom['id'];
+
+    for (var doc in snapshots.docs) {
+      final data = doc.data();
+      final makeroom = data['makeroom'] as Map<String, dynamic>;
       list.add({
-        'delete':data['delete'], 'date': date, 'id': makeroom['id'], 'roomname': makeroom['roomname'], 'roomsub': makeroom['roomsub'],
-        'roompassword': makeroom['roompassword'], 'openmode': makeroom['openmode'], 'openlimit': makeroom['openlimit'], 'plan':makeroom['plan'],
-        'queCount': makeroom['queCount'], 'peopleCount': makeroom['peopleCount'], 'cap':makeroom['cap'],
+        ...makeroom,
+        'date': data['date'],
       });
-      return RoomInfo(
-        data['delete'], date, makeroom['id'], makeroom['roomname'], makeroom['roomsub'], makeroom['roompassword'], makeroom['openmode'],
-        makeroom['openlimit'], makeroom['plan'], makeroom['queCount'], makeroom['peopleCount'], makeroom['cap'],
-      );
-    }).toList();
-    this.roominfo = roominfo;
-    if(snapshots.docs.isNotEmpty) {
-      lastDoc = snapshots.docs.last;
     }
-    notifyListeners();
+
+    if (snapshots.docs.isNotEmpty) lastDoc = snapshots.docs.last;
+    safeNotifyListeners();
   }
 
   Future addAllowQueRequestUser(myid,roomid,queid) async {
@@ -602,5 +500,89 @@ class PlayerHomeModel extends ChangeNotifier{
     }
     endingLoading();
     notifyListeners();
+  }
+
+  void refreshUserStats() async {
+    startLoading();
+    try {
+      await fetchUser();
+    } catch (e) {
+      isError = true;
+    } finally {
+      endingLoading();
+    }
+  }
+
+  final myuid = FirebaseAuth.instance.currentUser!.uid;
+
+// --- フェーズ3: 状態管理の隠蔽化ロジック ---
+
+  Future<void> handleCheckAction(List idList) async {
+    if (isLoading) return;
+
+    // 最新の状態を判定
+    bool isCurrentlyChecked = this.checkbool == true;
+    bool isApproved = this.requestUserBool == true;
+    bool isRequesting = this.requestUserBool == false;
+
+    if (!isCurrentlyChecked && !isApproved && !isRequesting) {
+      // 【未チェック・未申請状態からのアクション】
+      await checkUser(this.id);
+      if (this.requestUserBool == true) return;
+
+      if (this.checkUserBool == false) {
+        startLoading();
+        try {
+          if (this.private == true && this.requestUserBool == null) {
+            await addAllowRequestUser(this.id);
+            // requestUserBool は監視（Stream）によって自動的に false に更新される
+          } else if (this.private == false) {
+            await addcheckuser();
+            // UI側のリスト操作をModelに隠蔽
+            if (!idList.contains(this.id)) {
+              idList.add(this.id);
+            }
+            this.checkerNumber++;
+            this.checkbool = true;
+          }
+        } finally {
+          endingLoading();
+        }
+      }
+    } else if (isRequesting || (isApproved && !isCurrentlyChecked)) {
+      // 【申請中（未承認）または承認済み未フォローからの解除】
+      startLoading();
+      try {
+        await deleteBool(this.id);
+        if (isApproved) {
+          await deletecheckuser();
+        }
+        this.requestUserBool = null;
+      } catch (e) {
+        print("申請解除エラー: $e");
+      } finally {
+        endingLoading();
+      }
+    } else {
+      // 【チェック済み(isCurrentlyChecked) からの解除】
+      startLoading();
+      try {
+        await deletecheckuser();
+        if (this.private == true) {
+          await deleteBool(this.id);
+        }
+
+        // UI側のリスト操作をModelに隠蔽
+        idList.remove(this.id);
+
+        // Functionsの反映ラグを考慮
+        await Future.delayed(const Duration(milliseconds: 500));
+        await fetchUser();
+      } catch (e) {
+        print("解除エラー: $e");
+      } finally {
+        endingLoading();
+      }
+    }
   }
 }

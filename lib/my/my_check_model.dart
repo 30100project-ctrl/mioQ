@@ -1,46 +1,24 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:qganizer/domain/pre.dart';
-import 'package:qganizer/domain/startinfo.dart';
-import '../domain/userinfo.dart';
 
 class MyCheckModel extends ChangeNotifier {
   MyCheckModel({
     required this.id,
-});
+  });
 
   String? id;
   bool isLoading = false;
-  String? email;
-  String? name;
-  String? username;
-
-  int? checkNumber;
-  int? checkerNumber;
   int dataCount = 0;
   int limitCount = 5;
-  int? followDataCount;
-  int? followNumber;
-  String? sub;
-  String? url1;
-  String? url2;
-  String? icon;
-
   int? startLimitCount;
   var lastDoc;
 
   bool reFetchListBool = false;
-  bool? checkListNullCheck ;
+  bool? checkListNullCheck;
 
-  String? idPath;
-  List<prewwww>? Prewwww;
-  List<UserInfos>? userinfos;
-  List<StartInfo>? startinfo;
   var list = [];
   List idList = [];
-  var deletedList = [];
-
 
   void startLoading() {
     isLoading = true;
@@ -52,159 +30,194 @@ class MyCheckModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future fetchUser() async{
+  // ★1. N+1問題を解決し、一括でデータを取得して最後に1回だけ通知する
+  Future<void> fetchUser() async {
+    if (isLoading) return;
     startLoading();
-    
-    final QuerySnapshot snapshot =
-    await FirebaseFirestore.instance
-        .collection('users').doc(id).collection('check').orderBy('number',descending: false)
-        .get();
 
-    final List<prewwww> Prewwww = snapshot.docs.map((DocumentSnapshot document) {
-      Map<String, dynamic> data = document.data() as Map<String, dynamic>;
-      final List id = data['id'];
-      dataCount = id.length;
-      for (var id in id){
-        idList.add(id);
-      }
-      return prewwww(id);
-    }).toList();
-    this.Prewwww = Prewwww;
-    endingLoading();
-
-    if(reFetchListBool == true){
-      reFetchListBool = false;
-    }else{
-      startLimitCount = 10;
-    }
-    if(idList.isNotEmpty){
-      final QuerySnapshot<Map<String, dynamic>> snapshots =
-      await FirebaseFirestore.instance
+    try {
+      final QuerySnapshot snapshot = await FirebaseFirestore.instance
           .collection('users')
-          .orderBy('date', descending: false).where('uid', whereIn: idList).limit(startLimitCount!).get();
-      final List<StartInfo> startinfo = snapshots.docs.map((DocumentSnapshot document) {
-        final String id = document.id;
-        idList.remove(id);
-        final String name = 'as';
-        final String username = 'sd';
-        fetchDataList(id);
-        return StartInfo(id,name,username);
+          .doc(id)
+          .collection('check')
+          .orderBy('number', descending: false)
+          .get()
+          .timeout(const Duration(seconds: 10));
+
+      idList.clear();
+      for (var doc in snapshot.docs) {
+        Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+        final List ids = data['id'];
+        for (var singleId in ids) {
+          idList.add(singleId);
+        }
+      }
+      dataCount = idList.length;
+
+      if (!reFetchListBool) {
+        startLimitCount = 10;
+        list.clear();
+      }
+      reFetchListBool = false;
+
+      if (idList.isNotEmpty) {
+        // 現在の取得範囲を取得
+        final targetIds = idList.take(startLimitCount!).toList();
+
+        // ★2. Future.waitを使って並列でデータを取得し、一括通知
+        final List<Future<Map<String, dynamic>?>> detailFutures = targetIds.map((docId) async {
+          return await _getSingleUserDataWithSafetyCleanup(docId);
+        }).toList();
+
+        final results = await Future.wait(detailFutures);
+        list.addAll(results.whereType<Map<String, dynamic>>());
+
+        // ページネーション用のlastDoc設定
+        final QuerySnapshot<Map<String, dynamic>> snapshots = await FirebaseFirestore.instance
+            .collection('users')
+            .where('uid', whereIn: targetIds)
+            .get();
+        if (snapshots.docs.isNotEmpty) {
+          lastDoc = snapshots.docs.last;
+        }
+      }
+
+      checkListNullCheck = list.isEmpty;
+    } catch (e) {
+      print("fetchUser Error: $e");
+      rethrow;
+    } finally {
+      endingLoading();
+    }
+  }
+
+  // ★3. さらに読み込むロジックも一括通知に修正
+  Future<void> fetchReUSerList() async {
+    if (isLoading) return;
+    startLoading();
+    try {
+      final startIndex = list.length;
+      final nextIds = idList.skip(startIndex).take(limitCount).toList();
+
+      if (nextIds.isEmpty) return;
+
+      final List<Future<Map<String, dynamic>?>> detailFutures = nextIds.map((docId) async {
+        return await _getSingleUserDataWithSafetyCleanup(docId);
       }).toList();
-      this.startinfo = startinfo;
-      if(snapshots.docs.isNotEmpty){
+
+      final results = await Future.wait(detailFutures);
+      list.addAll(results.whereType<Map<String, dynamic>>());
+
+      final QuerySnapshot<Map<String, dynamic>> snapshots = await FirebaseFirestore.instance
+          .collection('users')
+          .where('uid', whereIn: nextIds)
+          .get();
+      if (snapshots.docs.isNotEmpty) {
         lastDoc = snapshots.docs.last;
       }
+    } catch (e) {
+      print("fetchReUSerList Error: $e");
+      rethrow;
+    } finally {
+      endingLoading();
     }
-    if(idList.isNotEmpty){
-      for(String id in idList){
-        dataCount -= 1;
-        final uid = FirebaseAuth.instance.currentUser!.uid;
+  }
 
-        final shardId = (DateTime.now().millisecond % 10).toString(); // 簡易的なランダム
-        final myShardRef = FirebaseFirestore.instance
-            .collection('users').doc(uid)
-            .collection('shards').doc(shardId);
+  // ★4. 高精度な安全削除ロジック（通信エラー時は削除しない）
+  Future<Map<String, dynamic>?> _getSingleUserDataWithSafetyCleanup(String userId) async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .get()
+          .timeout(const Duration(seconds: 5));
 
-        await myShardRef.set({
-          'checkNumber': FieldValue.increment(-1),
-        }, SetOptions(merge: true));
-
-        final followSnapshot =
-        await FirebaseFirestore.instance.collection('users').doc(uid).
-        collection('check').where('id', arrayContains: id).get();
-        List<prewwww>? Prewwww = followSnapshot.docs.map((DocumentSnapshot document) {
-          Map<String, dynamic> data = document.data()! as Map<String, dynamic>;
-          final List id = data['id'];
-          final number = data['number'];
-          followDataCount = id.length;
-          followNumber = number;
-          deletedList.add({
-            id
-          });
-          return prewwww(
-              id
-          );
-        }).toList();
-        this.Prewwww = Prewwww;
-
-        final doc = FirebaseFirestore.instance
-            .collection('users').doc(uid)
-            .collection('check').doc('follow-stock$followNumber-$uid');
-
-        await doc.update({
-          'id':FieldValue.arrayRemove([id]),},
-        );
+      // 相手が存在しない、または削除フラグがある場合
+      if (!doc.exists || doc.data()?['delete'] != null) {
+        await _executeSafetyCleanup(userId);
+        return null;
       }
-    }
-    if(dataCount == 0){
-      checkListNullCheck = true;
-    }
-    notifyListeners();
-  }
 
-  Future fetchReUSerList() async{
+      final data = doc.data()!;
 
-    final QuerySnapshot<Map<String, dynamic>> snapshots =
-    await FirebaseFirestore.instance
-        .collection('users')
-        .orderBy('date', descending: false).where('uid', whereIn: idList).startAfterDocument(lastDoc).limit(limitCount).get();
-    final List<StartInfo> startinfo = snapshots.docs.map((DocumentSnapshot document) {
-      Map<String, dynamic> data = document.data() as Map<String, dynamic>;
-      final String id = document.id;
-      final String name = data['name'];
-      final String username = data['username'];
-      fetchDataList(id);
-      return StartInfo(id,name,username);
-    }).toList();
-    this.startinfo = startinfo;
-    lastDoc = snapshots.docs.last;
-    notifyListeners();
-  }
+      // シャードから件数を計算
+      int totalCheck = 0;
+      int totalChecker = 0;
+      final shardSnaps = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .collection('shards')
+          .get();
 
-  Future fetchDataList(id) async {
-    final snapshot = await FirebaseFirestore.instance.collection('users').doc(id).get();
-    final data = snapshot.data();
-    if (data == null) return;
-
-    int totalCheck = 0;
-    int totalChecker = 0;
-    final shardSnapshots = await FirebaseFirestore.instance
-        .collection('users').doc(id).collection('shards').get();
-
-    for (var doc in shardSnapshots.docs) {
-      totalCheck += (doc.data()['checkNumber'] as num? ?? 0).toInt();
-      totalChecker += (doc.data()['checkerNumber'] as num? ?? 0).toInt();
-    }
+      for (var s in shardSnaps.docs) {
+        totalCheck += (s.data()['checkNumber'] as num? ?? 0).toInt();
+        totalChecker += (s.data()['checkerNumber'] as num? ?? 0).toInt();
+      }
 
       final Timestamp? time = data['date'];
       final s = time?.toDate();
-      final date = '${s?.year}/${s?.month}/${s?.day} ${s?.hour}:${s?.minute}';
-      final String email = 'email';
-      final String name = data['name'];
-      final String username = data['username'];
-      final String sub = data['sub'];
-      final String url1 = data['url1'];
-      final String url2 = data['url2'];
-      final String icon = data['icon'];
-      final String massege = data['massege'];
-      list.add({
-        'id':id,
-        'date': date,
-        'email':email,
-        'name':name,
-        'username':username,
+      final dateStr = s != null ? '${s.year}/${s.month}/${s.day} ${s.hour}:${s.minute}' : '';
+
+      return {
+        'id': userId,
+        'date': dateStr,
+        'email': 'email',
+        'name': data['name'] ?? '',
+        'username': data['username'] ?? '',
         'checkNumber': totalCheck,
         'checkerNubber': totalChecker,
-        'sub':sub,
-        'url1':url1,
-        'url2':url2,
-        'icon':icon,
-        'massege':massege,
-      });
-    notifyListeners();
+        'sub': data['sub'] ?? '',
+        'url1': data['url1'] ?? '',
+        'url2': data['url2'] ?? '',
+        'icon': data['icon'] ?? '',
+        'massege': data['massege'] ?? '',
+      };
+    } on FirebaseException catch (e) {
+      // 公式に 'not-found' の場合のみ削除を実行
+      if (e.code == 'not-found') {
+        await _executeSafetyCleanup(userId);
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
   }
 
-  Future deleteList() async{
+  // ★5. 削除専用ロジック
+  Future<void> _executeSafetyCleanup(String targetUserId) async {
+    final myUid = FirebaseAuth.instance.currentUser?.uid;
+    if (myUid == null) return;
+
+    try {
+      final shardId = (DateTime.now().millisecond % 10).toString();
+      final myShardRef = FirebaseFirestore.instance.collection('users').doc(myUid).collection('shards').doc(shardId);
+
+      await myShardRef.set({
+        'checkNumber': FieldValue.increment(-1),
+      }, SetOptions(merge: true));
+
+      final followSnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(myUid)
+          .collection('check')
+          .where('id', arrayContains: targetUserId)
+          .get();
+
+      final batch = FirebaseFirestore.instance.batch();
+      for (var doc in followSnapshot.docs) {
+        batch.update(doc.reference, {
+          'id': FieldValue.arrayRemove([targetUserId]),
+        });
+      }
+      await batch.commit();
+      dataCount--;
+    } catch (e) {
+      print("Cleanup error: $e");
+    }
+  }
+
+  void deleteList() {
     list.clear();
+    notifyListeners();
   }
 }

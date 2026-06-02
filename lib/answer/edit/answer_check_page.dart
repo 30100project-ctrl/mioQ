@@ -41,32 +41,32 @@ class AnswerCheckPage extends StatefulWidget {
 }
 
 class _AnswerCheckPageState extends State<AnswerCheckPage> {
+  // 二重遷移防止フラグ
+  bool _isNavigating = false;
+
   @override
   Widget build(BuildContext context) {
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
 
     final e = widget.timeLimit?.toDate();
-    final ed = widget.timeLimit?.toDate().timeZoneOffset;
-    final s = widget.startTime?.toDate();
-    final sd = widget.startTime?.toDate().timeZoneOffset;
-    DateTime nowtimeE = DateTime.now().toUtc().add(ed!);
-    DateTime nowtimeS = DateTime.now().toUtc().add(sd!);
-    return ChangeNotifierProvider<AnswerOwnerCheckModel>.value(
-      value:AnswerOwnerCheckModel(
-          myid: widget.myid, 
+
+    return ChangeNotifierProvider<AnswerOwnerCheckModel>(
+      // .value ではなく create を使うのが Provider の標準（二重発火防止）
+      create: (_) => AnswerOwnerCheckModel(
+          myid: widget.myid,
           roomid: widget.roomid,
           queid: widget.queid)..fetchUser(),
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          backgroundColor: Color.fromRGBO(36, 7, 255, 1),
+          backgroundColor: const Color.fromRGBO(36, 7, 255, 1),
           title: Text(
-            textAlign: TextAlign.center,
             'あなたの回答の詳細',
+            textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: 'Murecho',//カスタムフォント
-              fontWeight: FontWeight.w400,
+              fontFamily: 'Murecho',
+              fontWeight: FontWeight.w400, // 太さは元のまま
               fontSize: 20,
               color: Colors.white,
             ),
@@ -75,259 +75,247 @@ class _AnswerCheckPageState extends State<AnswerCheckPage> {
         ),
         body: Consumer<AnswerOwnerCheckModel>(
             builder: (context, model, child) {
-            return SingleChildScrollView(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.all(20.0),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: Colors.black26,
-                          width: 1,
+
+              // --- 追加：通信エラー・読み込み中のリスクヘッジ ---
+              if (model.status == FetchStatus.loading) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (model.status == FetchStatus.error) {
+                return Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Murecho('データの取得に失敗しました', 16),
+                      ElevatedButton(
+                        onPressed: () => model.fetchUser(),
+                        child: const Text('再試行'),
+                      )
+                    ],
+                  ),
+                );
+              }
+              // ------------------------------------------
+
+              return SingleChildScrollView(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.all(20.0),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Colors.black26,
+                            width: 1,
+                          ),
+                          borderRadius: BorderRadius.circular(20),
                         ),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      //テキスト　タイトル　期限　回答人数
-                      child: Padding(
-                        padding: const EdgeInsets.all(20.0),
-                        child: Column(
-                          children: [
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                'イベント:',
-                                style: TextStyle(
-                                  fontFamily: 'Murecho',//カスタムフォント
-                                  fontWeight: FontWeight.w400,
-                                  fontSize: 20,
-                                ),
-                              ),
-                            ),
-                            //テキスト　タイトル
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                '${widget.title}',
-                                style: TextStyle(
-                                  fontFamily: 'Murecho',//カスタムフォント
-                                  fontWeight: FontWeight.w400,
-                                  fontSize: 20,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              height: _height * 0.02,
-                            ),
-                            Visibility(
-                              visible: widget.sub != null &&  widget.sub != '' && widget.sub!.isNotEmpty,
-                              child:Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  '説明:',
-                                  style: TextStyle(
-                                    fontFamily: 'Murecho',//カスタムフォント
-                                    fontWeight: FontWeight.w400,
-                                    fontSize: 20,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Visibility(
-                              visible: widget.sub != null &&  widget.sub != '' && widget.sub!.isNotEmpty,
-                              child:
+                        child: Padding(
+                          padding: const EdgeInsets.all(20.0),
+                          child: Column(
+                            children: [
                               Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
-                                  '${widget.sub}',
+                                  'イベント:',
                                   style: TextStyle(
-                                    fontFamily: 'Murecho',//カスタムフォント
+                                    fontFamily: 'Murecho',
                                     fontWeight: FontWeight.w400,
                                     fontSize: 20,
                                   ),
                                 ),
                               ),
-                            ),
-                            SizedBox(
-                              height: _height * 0.02,
-                            ),
-                            //テキスト　期限　回答人数
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SizedBox(
-                                  width: _width * 0.04,
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  '${widget.title}',
+                                  softWrap: true, // 文字化け・溢れ対策
+                                  style: TextStyle(
+                                    fontFamily: 'Murecho',
+                                    fontWeight: FontWeight.w400,
+                                    fontSize: 20,
+                                  ),
                                 ),
-                                //テキスト　回答期限　数字
-                                Column(
-                                  children: [
-                                    //テキスト　回答期限
-                                    Text(
-                                      textAlign: TextAlign.center,
-                                      '回答期限:',
-                                      style: TextStyle(
-                                        fontFamily: 'Murecho',//カスタムフォント
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 20,
-                                      ),
+                              ),
+                              SizedBox(height: _height * 0.02),
+                              Visibility(
+                                visible: widget.sub != null && widget.sub != '' && widget.sub!.isNotEmpty,
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    '説明:',
+                                    style: TextStyle(
+                                      fontFamily: 'Murecho',
+                                      fontWeight: FontWeight.w400,
+                                      fontSize: 20,
                                     ),
-                                    //テキスト 2023/10/4
-                                    Container(
-                                      child: Text(
+                                  ),
+                                ),
+                              ),
+                              Visibility(
+                                visible: widget.sub != null && widget.sub != '' && widget.sub!.isNotEmpty,
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    '${widget.sub}',
+                                    softWrap: true, // 文字溢れ対策
+                                    style: TextStyle(
+                                      fontFamily: 'Murecho',
+                                      fontWeight: FontWeight.w400,
+                                      fontSize: 20,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(height: _height * 0.02),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SizedBox(width: _width * 0.04),
+                                  Column(
+                                    children: [
+                                      Text(
+                                        '回答期限:',
                                         textAlign: TextAlign.center,
-                                        widget.startTime == widget.timeLimit  ?
-                                        '指定なし':
-                                        '${e?.year}/${e?.month}/${e?.day} ${e?.hour}:${e?.minute}',
                                         style: TextStyle(
-                                          fontFamily: 'Murecho',//カスタムフォント
+                                          fontFamily: 'Murecho',
                                           fontWeight: FontWeight.w400,
                                           fontSize: 20,
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                                Expanded(child: SizedBox()),
-                                //テキスト　回答人数　数字
-                                Column(
-                                  children: [
-                                    //テキスト　回答人数
-                                    Text(
-                                      textAlign: TextAlign.center,
-                                      '回答人数:',
-                                      style: TextStyle(
-                                        fontFamily: 'Murecho',//カスタムフォント
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 20,
-                                      ),
-                                    ),
-                                    //テキスト　234
-                                    Container(
-                                      width: _width * 0.2,
-                                      child: Text(
+                                      Text(
+                                        widget.startTime == widget.timeLimit  ? '指定なし' : '${e?.year}/${e?.month}/${e?.day} ${e?.hour}:${e?.minute}',
                                         textAlign: TextAlign.center,
-                                          widget.peopleLimit == 0 ?
-                                          '${widget.peopleCount}人' :
-                                          '${widget.peopleCount}/${widget.peopleLimit}人',
                                         style: TextStyle(
-                                          fontFamily: 'Murecho',//カスタムフォント
+                                          fontFamily: 'Murecho',
                                           fontWeight: FontWeight.w400,
                                           fontSize: 20,
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                                SizedBox(
-                                  width: _width * 0.04,
-                                ),
-                              ],
-                            ),
-                            SizedBox(
-                              height: _height * 0.02,
-                            ),
-                          ],
+                                    ],
+                                  ),
+                                  const Expanded(child: SizedBox()),
+                                  Column(
+                                    children: [
+                                      Text(
+                                        '回答人数:',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: 'Murecho',
+                                          fontWeight: FontWeight.w400,
+                                          fontSize: 20,
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: _width * 0.2,
+                                        child: Text(
+                                          widget.peopleLimit == 0 ? '${widget.peopleCount}人' : '${widget.peopleCount}/${widget.peopleLimit}人',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontFamily: 'Murecho',
+                                            fontWeight: FontWeight.w400,
+                                            fontSize: 20,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  SizedBox(width: _width * 0.04),
+                                ],
+                              ),
+                              SizedBox(height: _height * 0.02),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  Consumer<AnswerOwnerCheckModel>(builder: (context, model, child){
-                    final List<QueContentInfo>? quecontentinfo = model.quecontentinfo;
-                    if (quecontentinfo == null || quecontentinfo.isEmpty){
-                      return Text('データ取得中');
-                    }
-                    final List<Widget>widgets = quecontentinfo
-                        .map(
-                            (myref) =>
-                            Container(
-                              child:
-                              myref.type == '選択問題'?
-                              QAnswerSelectEvent(
-                                  myid: widget.myid,
-                                  roomid: widget.roomid,
-                                  queid: widget.queid,
-                                  contentid: '${myref.id}',
-                                  title: '${myref.title}',
-                                  truePoint: myref.truePoint,
-                                  falsePoint: myref.falsePoint,
-                                  contentList: myref.contentList,
-                                  answer: '${myref.answer}'):
-                              QAnswerWordEvent(
-                                  myid: widget.myid,
-                                  roomid: widget.roomid,
-                                  queid: widget.queid,
-                                  contentid: '${myref.id}',
-                                  title: '${myref.title}',
-                                  truePoint: myref.truePoint,
-                                  falsePoint: myref.falsePoint,
-                                  carful: '${myref.carful}',
-                                  answer: '${myref.answer}'),
-                            )
-                    ).toList();
-                    return ListView(
-                      shrinkWrap: true,
-                      physics: NeverScrollableScrollPhysics(),
-                      children: widgets,
-                    );
-                  }),
-                  SizedBox(
-                      height: _height * 0.05
-                  ),
-                   //ボタン　戻る　編集する
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child:
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ElevatedButton(
-                            child:Align(
-                                alignment: Alignment(0, -0.2),
-                                child: Murecho('戻る', 20)
-                            ),
-                            onPressed: () {
-                              Navigator.of(context).pop(true);
 
-                            },
-                            style: BlackButtonStyle(_width * 0.45 , _height * 0.07)
-                        ),
-                        SizedBox(
-                          width: _width * 0.02,
-                        ),
-                        ElevatedButton(
-                            child:Align(
-                                alignment: Alignment(0, -0.2),
-                                child: Murecho('編集する', 20)
-                            ),
-                            onPressed: ()async{
-                              Navigator.of(context).push(MaterialPageRoute(
-                                settings: RouteSettings(name: '/AnswerEditPage'),
-                                builder: (context) => AnswerEditPage(
-                                  title: widget.title,
-                                  queCount: widget.queCount,
-                                  startTime: widget.startTime,
-                                  timeLimit: widget.timeLimit,
-                                  list:model.list,
-                                  myid:widget.myid,
-                                  roomid:widget.roomid,
-                                  queid:widget.queid,
-                                  finhand: widget.finhand,),
-                              ));
-                            },
-                            style: BlueButtonStyle(_width * 0.45, _height * 0.07)
-                        ),
-                      ],
+                    // リスト部分は ListView.builder にしてメモリ効率を最適化
+                    if (model.quecontentinfo != null)
+                      ListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: model.quecontentinfo!.length,
+                        itemBuilder: (context, index) {
+                          final myref = model.quecontentinfo![index];
+                          return Container(
+                            child: myref.type == '選択問題'
+                                ? QAnswerSelectEvent(
+                                myid: widget.myid,
+                                roomid: widget.roomid,
+                                queid: widget.queid,
+                                contentid: '${myref.id}',
+                                title: '${myref.title}',
+                                truePoint: myref.truePoint,
+                                falsePoint: myref.falsePoint,
+                                contentList: myref.contentList,
+                                answer: '${myref.answer}')
+                                : QAnswerWordEvent(
+                                myid: widget.myid,
+                                roomid: widget.roomid,
+                                queid: widget.queid,
+                                contentid: '${myref.id}',
+                                title: '${myref.title}',
+                                truePoint: myref.truePoint,
+                                falsePoint: myref.falsePoint,
+                                carful: '${myref.carful}',
+                                answer: '${myref.answer}'),
+                          );
+                        },
+                      ),
+
+                    SizedBox(height: _height * 0.05),
+
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          ElevatedButton(
+                              style: BlackButtonStyle(_width * 0.45, _height * 0.07),
+                              onPressed: _isNavigating ? null : () {
+                                Navigator.of(context).pop(true);
+                              },
+                              child: Align(
+                                  alignment: const Alignment(0, -0.2),
+                                  child: Murecho('戻る', 20)
+                              )
+                          ),
+                          SizedBox(width: _width * 0.02),
+                          ElevatedButton(
+                              style: BlueButtonStyle(_width * 0.45, _height * 0.07),
+                              // 連打ガード追加
+                              onPressed: _isNavigating ? null : () async {
+                                setState(() => _isNavigating = true); // ガード開始
+                                await Navigator.of(context).push(MaterialPageRoute(
+                                  settings: const RouteSettings(name: '/AnswerEditPage'),
+                                  builder: (context) => AnswerEditPage(
+                                    title: widget.title,
+                                    queCount: widget.queCount,
+                                    startTime: widget.startTime,
+                                    timeLimit: widget.timeLimit,
+                                    list: model.list,
+                                    myid: widget.myid,
+                                    roomid: widget.roomid,
+                                    queid: widget.queid,
+                                    finhand: widget.finhand,
+                                  ),
+                                ));
+                                if (mounted) setState(() => _isNavigating = false); // ガード解除
+                              },
+                              child: Align(
+                                  alignment: const Alignment(0, -0.2),
+                                  child: Murecho('編集する', 20)
+                              )
+                          ),
+                        ],
+                      ),
                     ),
-
-                  ),
-                  SizedBox(
-                    height: _height * 0.02,
-                  ),
-                ],
-              ),
-            );
-          }
+                    SizedBox(height: _height * 0.02),
+                  ],
+                ),
+              );
+            }
         ),
       ),
     );

@@ -18,7 +18,7 @@ class TaskManager extends ChangeNotifier {
   static TaskManager get instance => _instance;
   // ------------------------------------
 
-  final _functions = FirebaseFunctions.instanceFor(region: "us-central1");
+  final _functions = FirebaseFunctions.instanceFor(region: "asia-northeast1");
   final Map<String, TaskStatus> _processingStatus = {};
 
   bool isProcessing(String? taskId) {

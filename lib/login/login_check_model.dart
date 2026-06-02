@@ -34,9 +34,11 @@ class LoginCheckModel extends ChangeNotifier{
   var userCredential;
 
   var userResistCheck;
+  String? fcmToken;
 
   var list;
 
+  String loadingMessage = '';
 
   bool isLoading = false;
 
@@ -52,26 +54,99 @@ class LoginCheckModel extends ChangeNotifier{
     notifyListeners();
   }
 
+  void _updateLoading(bool value, [String message = '']) {
+    isLoading = value;
+    loadingMessage = message;
+    notifyListeners();
+  }
+
+  // FCMトークン取得（ログイン前なので安全に取得のみ）
+  Future<void> fetchFCMToken() async {
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null) tokenText = token;
+    } catch (e) {
+      debugPrint("Token Error: $e");
+    }
+  }
+
+  // requestVerification メソッドのみ差し替え
+  Future<String?> requestVerification() async {
+    if (isLoading) return '現在、送信処理を行っています。お待ちください。';
+    _updateLoading(true, 'サーバーに接続しています...');
+
+    try {
+      await fetchFCMToken();
+      _updateLoading(true, '認証メールを送信しています...');
+
+      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast1')
+          .httpsCallable('requestEmailVerification',
+          options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
+
+      // 送信データ
+      final result = await callable.call({
+        'email': email,
+        'fcmToken': tokenText,
+      });
+
+      if (result.data != null && result.data['success'] == true) {
+        if (result.data['message'] != null && result.data['message'].contains('お待ちください')) {
+          return result.data['message'];
+        }
+        return null; // 成功
+      } else {
+        return result.data?['message'] ?? '送信に失敗しました（データ空）';
+      }
+    } on FirebaseFunctionsException catch (e) {
+      // デバッグログを出して、コードか設定どちらのミスか特定する
+      debugPrint("FirebaseFunctionsException: ${e.code}, ${e.message}, ${e.details}");
+      if (e.code == 'resource-exhausted') {
+        return 'セキュリティ保護のため、新しいアドレスへの送信は1時間に1回制限されています。';
+      }
+      return _translateErrorCode(e.code);
+    } catch (e) {
+      debugPrint("General Catch Error: $e");
+      return 'ネットワーク接続を確認して、もう一度お試しください。';
+    } finally {
+      _updateLoading(false);
+    }
+  }
+
+  String _translateErrorCode(String code) {
+    switch (code) {
+      case 'deadline-exceeded': return '接続に時間がかかりすぎています。電波の良い場所で再度お試しください。';
+      case 'unavailable': return '現在サーバーが混み合っています。数分後に再度お試しください。';
+      case 'internal': return 'システムエラーが発生しました。時間を置いてやり直してください。';
+      case 'invalid-argument': return 'メールアドレスが正しくありません。';
+      default: return '通信エラーが発生しました。';
+    }
+  }
+
   final fcm = FirebaseMessaging.instance;
   Future getToken() async {
-    final token = await fcm.getToken();
-    if (token != null) {
-      tokenText = token;
-    } else {
-      // トークンが取得できなかった場合の処理
-      tokenText = 'トークンの取得に失敗しました。';
-      print("FCM Token is null.");
-    }
-    notifyListeners();
+    try {
+      final token = await fcm.getToken();
+      if (token != null) {
+        tokenText = token;
+        debugPrint("💬 FCM TOKEN: $tokenText");
+      } else {
+        tokenText = 'トークンの取得に失敗しました。';
+      }
+      notifyListeners();
 
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-      final doc = FirebaseFirestore.instance
-          .collection('users').doc(uid)
-          .collection('token').doc(uid);
+      // ★ 修正ポイント: ログイン中（currentUser != null）の時だけFirestoreに保存する
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        final doc = FirebaseFirestore.instance
+            .collection('users').doc(user.uid)
+            .collection('token').doc(user.uid);
         await doc.set({
           'fcm' : tokenText,
-        },
-          SetOptions(merge: true),);
+        }, SetOptions(merge: true));
+      }
+    } catch (e) {
+      debugPrint("getToken error: $e");
+    }
   }
 
   Future preSignup() async {
@@ -172,77 +247,31 @@ class LoginCheckModel extends ChangeNotifier{
   }
 
   Future<bool> signIn() async {
+    if (isLoading) return false;
+    _updateLoading(true, 'アカウントを作成中...');
     try {
-      print("--- signIn()が呼び出されました (Cloud Function版) ---");
-      print("アカウント作成をサーバーに依頼します: Email=$email");
-
-      // 依頼に必要な情報が揃っているかクライアント側でチェック
-      if (email == null || password == null || username == null || name == null) {
-        print("エラー: アカウント作成に必要な情報がクライアント側で不足しています。");
-        return false;
-      }
-
-      // 1. Cloud Functionsを呼び出す
-      final HttpsCallable callable = FirebaseFunctions.instanceFor(region: "asia-northeast1")
-          .httpsCallable('createVerifiedUser');
-
-      // サーバーに渡すデータをまとめる
-      final HttpsCallableResult result = await callable.call(<String, dynamic>{
-        'email': email,
-        'password': password,
-        'name': name, // あなたのコードでは'name'を使っていたので、それに合わせます
-        'username': username,
-        'selectedTimeZoneId':selectedTimeZoneId,
+      final result = await FirebaseFunctions.instanceFor(region: "asia-northeast1")
+          .httpsCallable('createVerifiedUser')
+          .call({
+        'email': email, 'password': password,
+        'name': name, 'username': username,
+        'selectedTimeZoneId': selectedTimeZoneId,
       });
 
-      // 2. Cloud Functionからの結果を確認する
       if (result.data?['success'] == true) {
-        print("サーバー側でのアカウント作成とデータ保存に成功しました。UID: ${result.data?['uid']}");
-
-        // 3. クライアント側でログイン処理を行う
-        // サーバーでアカウントが作られただけなので、クライアントはログインする必要がある
-        await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email!,
-          password: password!,
-        );
-
-        final currentUser = FirebaseAuth.instance.currentUser;
-        if (currentUser == null) {
-          // 基本的にここは通らないが、念のため
-          throw Exception("クライアント側のログインに失敗しました。");
-        }
-        print("クライアント側のログインに成功しました。UID: ${currentUser.uid}");
-
-        // 4. FCMトークンの保存処理
-        // ログイン後にUIDが取得できるので、このタイミングで実行する
-        // この処理はサーバー側で行っても良いが、クライアント側で保持している最新のトークンを
-        // 保存するならこのタイミングが確実
-        if (tokenText != null) {
-          await FirebaseFirestore.instance
-              .collection('users').doc(currentUser.uid).collection('token').doc(currentUser.uid)
-              .set({'fcm': tokenText}); // doc.setで良い（新規作成なので）
-          print("FCMトークンをFirestoreに保存しました。");
-        }
-
-        // 5. ログインしたユーザーオブジェクトをモデルに保持する
-        this.user = currentUser;
-
-        return true; // すべての処理が成功
-
-      } else {
-        // サーバー側でエラーが起きた場合
-        print("サーバー側での処理に失敗しました: ${result.data?['message']}");
-        throw Exception(result.data?['message'] ?? 'アカウントの作成に失敗しました。');
+        await FirebaseAuth.instance.signInWithEmailAndPassword(email: email!, password: password!);
+        // ログイン後に最新のFCMトークンを保存
+        await getToken();
+        return true;
       }
-
+      return false;
     } on FirebaseFunctionsException catch (e) {
-      // Cloud Function呼び出し自体のエラー
-      print("Cloud Functionの呼び出しでエラー: ${e.code} - ${e.message}");
-      rethrow; // UI側にエラーを伝える
+      debugPrint("Sign In Error: ${e.message}");
+      return false;
     } catch (e) {
-      // その他のエラー（ログイン失敗など）
-      print("signIn処理全体で予期せぬエラー: $e");
-      rethrow; // UI側にエラーを伝える
+      return false;
+    } finally {
+      _updateLoading(false);
     }
   }
 

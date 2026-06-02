@@ -91,11 +91,13 @@ class _SearchHomePageState extends State<SearchHomePage> {
                       onPressed: model.idController.text == checkname ? null: () async {
                           setState(() {
                             checkname = model.idController.text;
+                            print(checkname);
                           });
                           final snapshot = await FirebaseFirestore.instance
                               .collection('usersList').doc(checkname).get();
                           final data = snapshot.data();
-                          this.uid = data?['uid'];
+                          this.uid = data?['Uid'];
+                          print(uid);
                           model.fetchUser(uid);
                           if(this.uid == null){
                             setState(() {

@@ -17,7 +17,7 @@
     */
 
    const {onRequest} = require("firebase-functions/v2/https");
-   const {onDocumentCreated} = require("firebase-functions/v2/firestore");
+   const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
    const {onCall, HttpsError} = require("firebase-functions/v2/https");
    const functions = require('firebase-functions');
    const admin = require("firebase-admin");
@@ -29,21 +29,13 @@
    const { initializeApp } = require("firebase-admin/app");
    const nodemailer = require("nodemailer");
    const crypto = require('crypto');
-   const { FieldValue } = require("firebase-admin/firestore");
+ const { FieldValue, Timestamp } = require("firebase-admin/firestore");
    const { CloudTasksClient } = require("@google-cloud/tasks"); // 追加
-   const tasksClient = new CloudTasksClient(); // 追加
-
+ const tasksClient = new CloudTasksClient();
    admin.initializeApp();
 
    // グローバルで一度だけdbを定義
    const db = admin.firestore();
-
-    exports.helloWorldMax = onRequest({
-    region: 'asia-northeast1'
-    },(request, response) => {
-      logger.info("Hello logs!", {structuredData: true});
-      response.send("Hello from Firebase!");
-    });
 
     exports.deleteUser = onDocumentCreated({
         document: 'deleteData/{docId}'
@@ -91,71 +83,6 @@
            pushToDevice(token, message);
       });
 
-   exports.pushtalk = onCall((request) => {
-     const token1 = request.data.token;
-     const title = request.data.title;
-     const body = request.data.body;
-
-     const message = {
-              notification: {
-                title: title,
-                body: body
-              },
-              data: {
-                title: title,
-                body: body
-              },
-              android: {
-                notification: {
-                  sound: 'default',
-                  click_action: 'FLUTTER_NOTIFICATION_CLICK',
-                },
-              },
-             apns: {
-               payload: {
-                 aps: {
-                   badge: 1,
-                   sound: 'default'
-                 },
-               },
-             },
-             token: token1
-           };
-           pushToDevice(token1, message);
-     });
-
-   exports.pushtalk2 = onCall((request) => {
-         const token1 = request.data.token;
-         const title = request.data.title;
-         const body = request.data.body;
-
-         const message = {
-                  notification: {
-                    title: title,
-                    body: body
-                  },
-                  data: {
-                    title: title,
-                    body: body
-                  },
-                  android: {
-                    notification: {
-                      sound: 'default',
-                      click_action: 'FLUTTER_NOTIFICATION_CLICK',
-                    },
-                  },
-                 apns: {
-                   payload: {
-                     aps: {
-                       badge: 1,
-                       sound: 'default'
-                     },
-                   },
-                 },
-                 token: token1
-               };
-               pushToDevice2(token1, message);
-         });
 
    logger.info("Top level of index.js executed. Functions SDK and Admin SDK should be initialized.");
 
@@ -200,7 +127,8 @@
                task.scheduleTime = { seconds: Math.floor(new Date(scheduledTime).getTime() / 1000) };
            }
 
-           taskPromises.push(tasksClient.createTask({ parent: queuePath, task }));
+//           taskPromises.push(tasksClient.createTask({ parent: queuePath, task }));
+ taskPromises.push(tasksClient.createTask({ parent: queuePath, task }));
        }
 
        await Promise.all(taskPromises);
@@ -342,7 +270,9 @@
                    headers: { "Content-Type": "application/json" },
                },
            };
-           taskPromises.push(tasksClient.createTask({ parent: queuePath, task }));
+//           taskPromises.push(tasksClient.createTask({ parent: queuePath, task }));
+// ★EMULATOR_TEST_ONLY
+ taskPromises.push(tasksClient.createTask({ parent: queuePath, task }));
        }
 
        await Promise.all(taskPromises);
@@ -420,7 +350,8 @@
                    headers: { "Content-Type": "application/json" },
                },
            };
-           taskPromises.push(tasksClient.createTask({ parent: queuePath, task }));
+
+            taskPromises.push(tasksClient.createTask({ parent: queuePath, task }));
        }
 
        await Promise.all(taskPromises);
@@ -539,7 +470,7 @@ exports.sendNotificationToUsersVerAnswer = onCall({ region: "asia-northeast1" },
     // --- 1. 事前準備：イベント情報の取得 ---
     const eventSnap = await eventRef.get();
     const eventData = eventSnap.data() || {};
-    const isCancel = eventData.cancel === true; // 元のコードの cancel == true 判定
+    const isCancel = eventData.cancel === true;
 
     // --- 2. サーバー側での一括保存・採点フェーズ ---
     if (guessList && Array.isArray(guessList)) {
@@ -547,20 +478,17 @@ exports.sendNotificationToUsersVerAnswer = onCall({ region: "asia-northeast1" },
 
         const batch1 = db.batch();
 
-        // イベントを終了状態にする。時間指定がある場合は timeset を保存。
-        // currentPushId を保存することで、古い予約タスクを無効化する。
         const updateData = {
             'fin': true,
-            'date': admin.firestore.FieldValue.serverTimestamp(),
-            'cancel': admin.firestore.FieldValue.delete(),
+            'date': FieldValue.serverTimestamp(),
+            'cancel': FieldValue.delete(),
             'currentPushId': pushId
         };
         if (scheduledTime) {
-            updateData['timeset'] = admin.firestore.Timestamp.fromDate(new Date(scheduledTime));
+            updateData['timeset'] = Timestamp.fromDate(new Date(scheduledTime));
         }
         batch1.update(eventRef, updateData);
 
-        // 主催者の正解を queList に保存
         for (const que of guessList) {
             const queDocRef = eventRef.collection("queList").doc(que.id);
             batch1.update(queDocRef, {
@@ -568,12 +496,11 @@ exports.sendNotificationToUsersVerAnswer = onCall({ region: "asia-northeast1" },
             });
         }
 
-        // ★元のコード再現：キャンセル時は全ユーザーの合計点を一度リセット(削除)する
         if (isCancel) {
             const answeredUsersSnap = await eventRef.collection("answeredUsers").get();
             answeredUsersSnap.forEach(userDoc => {
                 batch1.update(userDoc.ref, {
-                    'makeanswer.total': admin.firestore.FieldValue.delete()
+                    'makeanswer.total': FieldValue.delete()
                 });
             });
             logger.info("Cancel flag detected. Resetting total points.");
@@ -581,7 +508,6 @@ exports.sendNotificationToUsersVerAnswer = onCall({ region: "asia-northeast1" },
 
         await batch1.commit();
 
-        // 採点用データの準備
         const answerMap = {};
         const queListSnap = await eventRef.collection("queList").get();
         queListSnap.forEach(doc => {
@@ -595,7 +521,6 @@ exports.sendNotificationToUsersVerAnswer = onCall({ region: "asia-northeast1" },
 
         const answeredUsersSnap = await eventRef.collection("answeredUsers").get();
 
-        // --- ★追加修正：集計効率化のため、回答者の名前を一括取得 ---
         const userIdsForNames = [...new Set(answeredUsersSnap.docs.map(doc => doc.id))];
         const nameMap = {};
         if (userIdsForNames.length > 0) {
@@ -606,14 +531,13 @@ exports.sendNotificationToUsersVerAnswer = onCall({ region: "asia-northeast1" },
                 }
             });
         }
-        // --------------------------------------------------
 
         let batch2 = db.batch();
         let operationCount = 0;
 
         for (const userDoc of answeredUsersSnap.docs) {
             const guessid = userDoc.id;
-            const userName = nameMap[guessid] || "名無し"; // ★取得した名前を保持
+            const userName = nameMap[guessid] || "名無し";
             let userTotalEarned = 0;
 
             for (const qId in answerMap) {
@@ -626,7 +550,6 @@ exports.sendNotificationToUsersVerAnswer = onCall({ region: "asia-northeast1" },
                 const userGuess = userQueDoc.data().makeanswer.guess;
                 const isCorrect = String(userGuess) === String(correctInfo.answer);
 
-                // ★元のコード再現：キャンセル時は個別設問の点数も一旦0にリセットしてから更新
                 const point = isCorrect ? Number(correctInfo.truePoint) : Number(correctInfo.falsePoint);
                 userTotalEarned += point;
 
@@ -637,13 +560,11 @@ exports.sendNotificationToUsersVerAnswer = onCall({ region: "asia-northeast1" },
                 operationCount++;
             }
 
-            // 合計点の加算（直前に delete しているので、0からの加算になる）
-            // ★修正ポイント：集計時に名前を引かなくて済むよう、ここで 'name' を保存
             batch2.update(userDoc.ref, {
-                'makeanswer.date': admin.firestore.FieldValue.serverTimestamp(),
+                'makeanswer.date': FieldValue.serverTimestamp(),
                 'makeanswer.id': guessid,
                 'makeanswer.name': userName,
-                'makeanswer.total': admin.firestore.FieldValue.increment(userTotalEarned),
+                'makeanswer.total': FieldValue.increment(userTotalEarned),
             });
             operationCount++;
 
@@ -688,8 +609,16 @@ exports.sendNotificationToUsersVerAnswer = onCall({ region: "asia-northeast1" },
     const taskPromises = [];
 
     for (let i = 0; i < targetUserIds.length; i += chunkSize) {
-        // payload に pushId を追加
-        const payload = { userIds: targetUserIds.slice(i, i + chunkSize), title, body, roomid, queid, hostUid, checkCancel: true, pushId: pushId };
+        const payload = {
+            userIds: targetUserIds.slice(i, i + chunkSize),
+            title,
+            body,
+            roomid,
+            queid,
+            hostUid,
+            checkCancel: true,
+            pushId: pushId
+        };
         const task = {
             httpRequest: {
                 httpMethod: "POST",
@@ -698,10 +627,16 @@ exports.sendNotificationToUsersVerAnswer = onCall({ region: "asia-northeast1" },
                 headers: { "Content-Type": "application/json" },
             },
         };
-        if (scheduledTime) task.scheduleTime = { seconds: Math.floor(new Date(scheduledTime).getTime() / 1000) };
+        if (scheduledTime) {
+            task.scheduleTime = { seconds: Math.floor(new Date(scheduledTime).getTime() / 1000) };
+        }
+
+        // 本番用にコメントアウトを解除
         taskPromises.push(tasksClient.createTask({ parent: queuePath, task }));
     }
+
     await Promise.all(taskPromises);
+    logger.info("Notifications queued successfully via Cloud Tasks.");
     return { success: true };
 });
    /**
@@ -1010,7 +945,9 @@ exports.sendNotificationToUsersVerQue = onCall({ region: "asia-northeast1" }, as
     // --------------------------------------------------
 
     const queuePath = tasksClient.queuePath(PROJECT_ID, LOCATION, QUEUE_NAME);
-    const workerUrl = `https://${LOCATION}-${PROJECT_ID}.cloudfunctions.net/taskHandler`;
+
+    // ★ ここに taskHandler の最新URLを貼り付けました
+    const workerUrl = `https://taskhandler-6vuk4by4ya-an.a.run.app`;
 
     const chunkSize = 1000;
     const taskPromises = [];
@@ -1208,64 +1145,42 @@ exports.sendNotificationToUsersVerQue = onCall({ region: "asia-northeast1" }, as
      }
    }
 
-   exports.sendEmail = onCall(
-     {
-       secrets: ["GMAIL_USER_SECRET", "GMAIL_APP_PASS_SECRET"],
-     },
-     async (request) => {
-       const { subject, text, to } = request.data;
+exports.sendEmail = onCall(
+  {
+    secrets: ["GMAIL_USER_SECRET", "GMAIL_APP_PASS_SECRET"],
+    region: "asia-northeast1",
+  },
+  async (request) => {
+    const { subject, text, to } = request.data;
 
-       if (!subject || !text || !to) {
-         functions.logger.warn("Send email attempt with missing fields.", request.data);
-         throw new HttpsError(
-           "invalid-argument",
-           "The function must be called with 'subject', 'text', and 'to' fields in the data object."
-         );
-       }
+    if (!subject || !text || !to) {
+      throw new HttpsError("invalid-argument", "項目が不足しています。");
+    }
 
-       const mailAccount = process.env.GMAIL_USER_SECRET;
-       const mailPassword = process.env.GMAIL_APP_PASS_SECRET;
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: process.env.GMAIL_USER_SECRET,
+        pass: process.env.GMAIL_APP_PASS_SECRET,
+      },
+    });
 
-       if (!mailAccount || !mailPassword) {
-         functions.logger.error(
-           "Missing GMAIL_USER_SECRET or GMAIL_APP_PASS_SECRET environment variables. Ensure secrets are configured for the function."
-         );
-         throw new HttpsError(
-           "internal",
-           "Email server configuration is incomplete. Please contact support."
-         );
-       }
+    const mailOptions = {
+      from: `Qganizer <${process.env.GMAIL_USER_SECRET}>`,
+      to: to,
+      subject: subject,
+      text: text,
+    };
 
-       const currentMailOptions = {
-         from: mailAccount,
-         to: to,
-         subject: subject,
-         text: text,
-       };
+    try {
+      await sendEmailWithNodemailer(transporter, mailOptions);
+      return { success: true, message: "メールを送信しました。" };
+    } catch (error) {
+      throw new HttpsError("internal", "送信に失敗しました。");
+    }
+  }
+);
 
-       const mailTransporter = nodemailer.createTransport({
-         service: "gmail",
-         auth: {
-           user: mailAccount,
-           pass: mailPassword,
-         },
-       });
-
-       try {
-         await sendEmailWithHelper(mailTransporter, currentMailOptions);
-         return {
-           success: true,
-           message: `Email successfully scheduled to be sent to ${to}.`,
-         };
-       } catch (error) {
-         if (error instanceof HttpsError) {
-           throw error;
-         }
-         functions.logger.error("An unexpected error occurred in sendEmail callable function:", error);
-         throw new HttpsError("internal", "An unexpected error occurred while processing your request.");
-       }
-     }
-   );
 
    async function sendEmailWithNodemailer(mailTransporter, mailOptions) {
      try {
@@ -1287,126 +1202,124 @@ exports.sendNotificationToUsersVerQue = onCall({ region: "asia-northeast1" }, as
      }
    }
 
-   function isValidEmail(email) {
-     if (!email || typeof email !== 'string') return false;
-     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-     return emailRegex.test(email);
-   }
+// バリデーション関数（ファイルの末尾に一つだけ置いてください）
+// バリデーション関数（ファイルの末尾付近に配置してください）
+function isValidEmail(email) {
+  if (!email || typeof email !== 'string') return false;
+  const emailRegex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+  return emailRegex.test(email) && !email.includes('..');
+}
 
-   exports.requestEmailVerification = onCall(
-     {
-       secrets: ["GMAIL_USER_SECRET", "GMAIL_APP_PASS_SECRET"],
-       region: "asia-northeast1",
-     },
-     async (request) => {
-       const { email } = request.data;
+/**
+ * 仮登録メール送信関数
+ * セキュリティ対策：FCMトークンによる端末制限、Auth登録済みでも成功を返す（隠蔽）
+ */
+// 【重要】ファイルの冒頭（initializeAppの直後）で以下が正しく定義されていることを確認してください
+exports.requestEmailVerification = onCall(
+  {
+    secrets: ["GMAIL_USER_SECRET", "GMAIL_APP_PASS_SECRET"],
+    region: "asia-northeast1",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    // 1. 引数の抽出
+    const email = request.data.email;
+    const fcmToken = request.data.fcmToken;
 
-       functions.logger.info(`Received request to send verification email to: ${email}`, { structuredData: true });
+    if (!email || !email.includes("@")) {
+      throw new HttpsError("invalid-argument", "有効なメールアドレスを入力してください。");
+    }
 
-       // 1. バリデーション
-       if (!isValidEmail(email)) {
-         functions.logger.warn("Invalid email address provided:", email, { structuredData: true });
-         throw new HttpsError("invalid-argument", "A valid 'email' address must be provided.");
-       }
+    try {
+      // --- A. 既存トークンの確認 ---
+      // admin.firestore.Timestamp ではなく、インポート済みの Timestamp を使用
+      const now = Timestamp.now();
+      const tokenSnapshot = await db.collection("emailVerificationTokens")
+        .where("email", "==", email)
+        .where("expiresAt", ">", now)
+        .limit(1)
+        .get();
 
-       // 2. 既存ユーザーの確認
-       try {
-         const userRecord = await admin.auth().getUserByEmail(email);
-         if (userRecord && userRecord.emailVerified) {
-           functions.logger.info(`Email ${email} is already registered and verified.`, { structuredData: true });
-           return {
-             success: false,
-             message: "This email address is already verified. You can try logging in.",
-             code: "already-verified"
-           };
-         }
-       } catch (error) {
-         if (error.code !== 'auth/user-not-found') {
-           functions.logger.error("Error checking existing user by email:", email, error, { structuredData: true });
-         }
-       }
+      let existingTokenDoc = tokenSnapshot.empty ? null : tokenSnapshot.docs[0];
 
-       // 3. 検証トークンの生成
-       const verificationToken = crypto.randomBytes(32).toString('hex');
-       const expiresAtHours = 24;
-       const expiresAt = new Date(Date.now() + expiresAtHours * 60 * 60 * 1000);
+      if (existingTokenDoc) {
+        const data = existingTokenDoc.data();
+        const lastSent = data.lastSentAt ? data.lastSentAt.toDate() : null;
+        // 1分以内の再送制限
+        if (lastSent && Date.now() - lastSent.getTime() < 60000) {
+          return { success: true, message: "間もなく再送可能になります。1分ほどお待ちください。" };
+        }
+      }
 
-       const db_internal = admin.firestore();
-       const tokenDocRef = db_internal.collection("emailVerificationTokens").doc(verificationToken);
+      // --- B. 端末制限（新規アドレスの場合のみ） ---
+      if (!existingTokenDoc && fcmToken) {
+        const deviceRef = db.collection("deviceRateLimits").doc(fcmToken);
+        const deviceDoc = await deviceRef.get();
+        if (deviceDoc.exists) {
+          const lastRequest = deviceDoc.data().createdAt.toDate();
+          if (Date.now() - lastRequest.getTime() < 3600000) {
+            throw new HttpsError("resource-exhausted", "新しいアドレスへの送信は1時間に1回までです。");
+          }
+        }
+        await deviceRef.set({ createdAt: FieldValue.serverTimestamp() });
+      }
 
-       // 4. トークンをFirestoreに保存
-       try {
-         await tokenDocRef.set({
-           email: email,
-           createdAt: admin.firestore.FieldValue.serverTimestamp(),
-           expiresAt: admin.firestore.Timestamp.fromDate(expiresAt),
-         });
-         functions.logger.info(`Verification token ${verificationToken} stored for email ${email}`, { structuredData: true });
-       } catch (error) {
-         functions.logger.error(`Failed to store verification token for ${email}:`, error, { structuredData: true });
-         throw new HttpsError("internal", "Could not initiate email verification. Please try again later. (Error code: S1)");
-       }
+      // --- C. トークン処理 ---
+      let verificationToken;
+      if (existingTokenDoc) {
+        verificationToken = existingTokenDoc.id;
+        await existingTokenDoc.ref.update({
+          lastSentAt: FieldValue.serverTimestamp()
+        });
+      } else {
+        verificationToken = crypto.randomBytes(32).toString('hex');
+        const expiresAtDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        await db.collection("emailVerificationTokens").doc(verificationToken).set({
+          email: email,
+          createdAt: FieldValue.serverTimestamp(),
+          lastSentAt: FieldValue.serverTimestamp(),
+          expiresAt: Timestamp.fromDate(expiresAtDate),
+        });
+      }
 
-       const appName = "Qganizer";
-       const verificationLink = `https://us-central1-qganizer.cloudfunctions.net/verifyEmailToken?token=${verificationToken}`;
-       const mailAccount = process.env.GMAIL_USER_SECRET;
-       const mailPassword = process.env.GMAIL_APP_PASS_SECRET;
+      const verificationLink = `https://asia-northeast1-qganizer.cloudfunctions.net/verifyEmailToken?token=${verificationToken}`;
 
-       if (!mailAccount || !mailPassword) {
-         functions.logger.error("Email server credentials (GMAIL_USER_SECRET or GMAIL_APP_PASS_SECRET) are not configured.");
-         throw new HttpsError("internal", "Email server configuration is incomplete. Please contact support. (Error code: S2)");
-       }
+      // --- D. メール送信（共通関数 sendEmailWithNodemailer を使用してログを確実に残す） ---
+      const transporter = nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+          user: process.env.GMAIL_USER_SECRET,
+          pass: process.env.GMAIL_APP_PASS_SECRET,
+        },
+      });
 
-       const mailTransporter = nodemailer.createTransport({
-         service: "gmail",
-         auth: {
-           user: mailAccount,
-           pass: mailPassword,
-         },
-       });
+      const mailOptions = {
+        from: `Qganizer <${process.env.GMAIL_USER_SECRET}>`,
+        to: email,
+        subject: "【Qganizer】メールアドレスの確認",
+        html: `<p>Qganizerへのご登録ありがとうございます。</p>
+               <p>以下のリンクをクリックして認証を完了してください。</p>
+               <p><a href="${verificationLink}">${verificationLink}</a></p>
+               <p>※リンクの期限は24時間です。</p>`
+      };
 
-       const mailOptions = {
-         from: `${appName} <${mailAccount}>`,
-         to: email,
-         subject: `Verify Your Email for ${appName}`,
-         html: `
-           <p>Hello,</p>
-           <p>Thank you for starting the registration process for ${appName}.</p>
-           <p>Please click the link below to verify your email address. This link is valid for ${expiresAtHours} hours:</p>
-           <p><a href="${verificationLink}" style="padding: 10px 15px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px;">Verify Email Address</a></p>
-           <p>If you did not request this email, please ignore it.</p>
-           <p>Thanks,<br/>The ${appName} Team</p>
-         `,
-         text: `
-           Hello,\n
-           Thank you for starting the registration process for ${appName}.\n
-           Please copy and paste the following link into your browser to verify your email address. This link is valid for ${expiresAtHours} hours:\n
-           ${verificationLink}\n
-           If you did not request this email, please ignore it.\n
-           Thanks,\nThe ${appName} Team
-         `
-       };
+      // ログが確実に出る方の関数を呼び出す
+      await sendEmailWithNodemailer(transporter, mailOptions);
 
-       // 5. メール送信実行（sendEmailWithNodemailerを使用）
-       try {
-         await sendEmailWithNodemailer(mailTransporter, mailOptions);
-         functions.logger.info(`Verification email successfully sent to ${email}. Token: ${verificationToken}`, { structuredData: true });
-         return {
-           success: true,
-           message: `A verification email has been sent to ${email}. Please check your inbox (and spam folder) and click the link to complete your registration.`,
-         };
-       } catch (error) {
-         functions.logger.error(`Failed to send verification email to ${email} using Nodemailer:`, error, { structuredData: true });
-         try {
-           await tokenDocRef.delete();
-           functions.logger.info(`Deleted verification token ${verificationToken} for ${email} after email sending failure.`, { structuredData: true });
-         } catch (deleteError) {
-           functions.logger.error(`CRITICAL: Failed to delete verification token ${verificationToken} for ${email} after email sending failure.`, deleteError, { structuredData: true });
-         }
-         throw new HttpsError("internal", "Could not send the verification email at this time. Please try again later. (Error code: S3)");
-       }
-     }
-   );
+      return { success: true, message: "確認メールを送信しました。" };
+
+    } catch (error) {
+      // ログに詳細を吐き出す
+      logger.error("Detailed Error in requestEmailVerification:", error);
+
+      // すでにHttpsErrorの場合はそのまま投げる
+      if (error instanceof HttpsError) throw error;
+
+      // それ以外（コードミスやNodemailerエラー）はシステムエラーとして投げる
+      throw new HttpsError("internal", error.message || "サーバー内で予期せぬエラーが発生しました。");
+    }
+  }
+);
 
    exports.cleanupExpiredVerificationTokens = onSchedule(
      {
@@ -1475,7 +1388,7 @@ exports.sendNotificationToUsersVerQue = onCall({ region: "asia-northeast1" }, as
    }
 
    exports.verifyEmailToken = onRequest(
-     { region: "us-central1" },
+     { region: "asia-northeast1" },
      async (req, res) => {
        const token = req.query.token;
        logger.info(`Received verification request with token: ${token}`);
@@ -1507,7 +1420,7 @@ exports.sendNotificationToUsersVerQue = onCall({ region: "asia-northeast1" }, as
 
          await db_internal.collection("verifiedEmails").doc(email).set({
            verified: true,
-           verifiedAt: admin.firestore.FieldValue.serverTimestamp(),
+           verifiedAt: FieldValue.serverTimestamp(),
            tokenUsed: token,
          });
 
@@ -1516,8 +1429,8 @@ exports.sendNotificationToUsersVerQue = onCall({ region: "asia-northeast1" }, as
          return res.status(200).send(createHtmlResponse("✅ Email Verified!", `Your email address <strong>${email}</strong> has been successfully verified. You can now return to the app to complete your registration.`, true));
 
        } catch (error) {
-         logger.error(`Error during token verification for token ${token}:`, error);
-         return res.status(500).send(createHtmlResponse("Error", "An unexpected error occurred while verifying your email. Please try again later."));
+         logger.error(`Error during token verification:`, error);
+         return res.status(500).send(createHtmlResponse("Error", "An unexpected error occurred while verifying your email."));
        }
      }
    );
@@ -1561,8 +1474,8 @@ exports.sendNotificationToUsersVerQue = onCall({ region: "asia-northeast1" }, as
            accessId: uid,
            username: username,
            name: name,
-           date: admin.firestore.FieldValue.serverTimestamp(),
-           now: admin.firestore.FieldValue.serverTimestamp(),
+           date: FieldValue.serverTimestamp(),
+           now: FieldValue.serverTimestamp(),
            timezone: selectedTimeZoneId,
            massege: "データがありません",
            massegeType: "room",
@@ -1579,8 +1492,8 @@ exports.sendNotificationToUsersVerQue = onCall({ region: "asia-northeast1" }, as
          });
 
          for (let i = 0; i < 10; i++) {
-        　const shardRef = userDocRef.collection("shards").doc(i.toString());
-        　batch.set(shardRef, {
+          const shardRef = userDocRef.collection("shards").doc(i.toString());
+          batch.set(shardRef, {
           checkNumber: 0,
           checkerNumber: 0
         });
@@ -1648,7 +1561,7 @@ exports.sendNotificationToUsersVerQue = onCall({ region: "asia-northeast1" }, as
        return { result: "success" };
      });
 
-   exports.joinQuiz = onCall({ region: "us-central1" }, async (request) => {
+   exports.joinQuiz = onCall({ region: "asia-northeast1" }, async (request) => {
        if (!request.auth) {
            throw new HttpsError("unauthenticated", "ログインが必要です。");
        }
@@ -1678,7 +1591,7 @@ exports.sendNotificationToUsersVerQue = onCall({ region: "asia-northeast1" }, as
                }
 
                transaction.update(queRef, {
-                   'makeque.peopleCount': admin.firestore.FieldValue.increment(1)
+                   'makeque.peopleCount': FieldValue.increment(1)
                });
            });
 
@@ -1790,14 +1703,14 @@ exports.addallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60 },
                 // リストに存在しない時だけ、ここでシャードを更新する（二重加算防止）
                 const shardId = Math.floor(Math.random() * 10).toString();
                 await Promise.all([
-                    followerRef.collection('shards').doc(shardId).set({ checkNumber: admin.firestore.FieldValue.increment(1) }, { merge: true }),
-                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: admin.firestore.FieldValue.increment(1) }, { merge: true })
+                    followerRef.collection('shards').doc(shardId).set({ checkNumber: FieldValue.increment(1) }, { merge: true }),
+                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: FieldValue.increment(1) }, { merge: true })
                 ]);
 
                 const availableDocQuery = await myCheckCollection.where('full', '==', false).limit(1).get();
                 if (!availableDocQuery.empty) {
                     await availableDocQuery.docs[0].ref.update({
-                        id: admin.firestore.FieldValue.arrayUnion(followedId)
+                        id: FieldValue.arrayUnion(followedId)
                     });
                 } else {
                     const countSnapshot = await myCheckCollection.count().get();
@@ -1818,7 +1731,7 @@ exports.addallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60 },
                 if (!availableDocQuery.empty) {
                     const docSnap = availableDocQuery.docs[0];
                     if (docSnap.data().id.length < 1000) {
-                        await docSnap.ref.update({ id: admin.firestore.FieldValue.arrayUnion(followerId) });
+                        await docSnap.ref.update({ id: FieldValue.arrayUnion(followerId) });
                     } else {
                         await docSnap.ref.update({ full: true });
                         const countSnapshot = await theirCheckerCollection.count().get();
@@ -1846,6 +1759,7 @@ exports.addallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60 },
         throw new HttpsError("internal", error.message);
     }
 });
+
 exports.addcheckuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60 }, async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
 
@@ -1881,14 +1795,14 @@ exports.addcheckuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60 },
                 // リストにいない時だけカウントを増やす（二重加算防止）
                 const shardId = Math.floor(Math.random() * 10).toString();
                 await Promise.all([
-                    followerRef.collection('shards').doc(shardId).set({ checkNumber: admin.firestore.FieldValue.increment(1) }, { merge: true }),
-                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: admin.firestore.FieldValue.increment(1) }, { merge: true })
+                    followerRef.collection('shards').doc(shardId).set({ checkNumber: FieldValue.increment(1) }, { merge: true }),
+                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: FieldValue.increment(1) }, { merge: true })
                 ]);
 
                 const availableDocQuery = await myCheckCollection.where('full', '==', false).limit(1).get();
                 if (!availableDocQuery.empty) {
                     batch.update(availableDocQuery.docs[0].ref, {
-                        id: admin.firestore.FieldValue.arrayUnion(followedId)
+                        id: FieldValue.arrayUnion(followedId)
                     });
                 } else {
                     const countSnapshot = await myCheckCollection.count().get();
@@ -1905,7 +1819,7 @@ exports.addcheckuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60 },
             if (!theirAvailableQuery.empty) {
                 const doc = theirAvailableQuery.docs[0];
                 if (doc.data().id.length < 1000) {
-                    batch.update(doc.ref, { id: admin.firestore.FieldValue.arrayUnion(followerId) });
+                    batch.update(doc.ref, { id: FieldValue.arrayUnion(followerId) });
                 } else {
                     batch.update(doc.ref, { full: true });
                     const countSnapshot = await theirCheckerCollection.count().get();
@@ -1924,6 +1838,7 @@ exports.addcheckuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60 },
         throw new HttpsError("internal", error.message);
     }
 });
+
 exports.deletecheckuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60 }, async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
 
@@ -1945,10 +1860,10 @@ exports.deletecheckuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60
                 // リストに存在する時だけカウントを減らす（二重減算防止）
                 const shardId = Math.floor(Math.random() * 10).toString();
                 await Promise.all([
-                    followerRef.collection('shards').doc(shardId).set({ checkNumber: admin.firestore.FieldValue.increment(-1) }, { merge: true }),
-                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: admin.firestore.FieldValue.increment(-1) }, { merge: true }),
+                    followerRef.collection('shards').doc(shardId).set({ checkNumber: FieldValue.increment(-1) }, { merge: true }),
+                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: FieldValue.increment(-1) }, { merge: true }),
                     snapshot.docs[0].ref.update({
-                        id: admin.firestore.FieldValue.arrayRemove(followedId),
+                        id: FieldValue.arrayRemove(followedId),
                         full: false
                     })
                 ]);
@@ -1961,7 +1876,7 @@ exports.deletecheckuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60
             const snapshot = await theirCheckerCollection.where('id', 'array-contains', followerId).limit(1).get();
             if (!snapshot.empty) {
                 await snapshot.docs[0].ref.update({
-                    id: admin.firestore.FieldValue.arrayRemove(followerId),
+                    id: FieldValue.arrayRemove(followerId),
                     full: false
                 });
             }
@@ -1975,6 +1890,7 @@ exports.deletecheckuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60
         throw new HttpsError("internal", error.message);
     }
 });
+
 exports.deleteallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60 }, async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Authentication required.");
 
@@ -1996,10 +1912,10 @@ exports.deleteallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60
                 // ここでカウントを減らす（二重減算防止の要）
                 const shardId = Math.floor(Math.random() * 10).toString();
                 await Promise.all([
-                    followerRef.collection('shards').doc(shardId).set({ checkNumber: admin.firestore.FieldValue.increment(-1) }, { merge: true }),
-                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: admin.firestore.FieldValue.increment(-1) }, { merge: true }),
+                    followerRef.collection('shards').doc(shardId).set({ checkNumber: FieldValue.increment(-1) }, { merge: true }),
+                    followedRef.collection('shards').doc(shardId).set({ checkerNumber: FieldValue.increment(-1) }, { merge: true }),
                     snapshot.docs[0].ref.update({
-                        id: admin.firestore.FieldValue.arrayRemove(followedId),
+                        id: FieldValue.arrayRemove(followedId),
                         full: false
                     })
                 ]);
@@ -2012,7 +1928,7 @@ exports.deleteallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60
             const snapshot = await myCheckerCollection.where('id', 'array-contains', followerId).limit(1).get();
             if (!snapshot.empty) {
                 await snapshot.docs[0].ref.update({
-                    id: admin.firestore.FieldValue.arrayRemove(followerId),
+                    id: FieldValue.arrayRemove(followerId),
                     full: false
                 });
             }
@@ -2025,6 +1941,85 @@ exports.deleteallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60
         console.error("deleteallowuser error:", error);
         throw new HttpsError("internal", error.message);
     }
+});
+
+/**
+ * フォロー（チェック）の申請を行う関数
+ * セキュリティ：context.auth.uid を使用してなりすましを防止
+ * 非正規化：申請者の name, icon を直接ドキュメントに含める
+ */
+exports.requestFollowApproval = onCall({ region: "asia-northeast1" }, async (request) => {
+    // 認証チェック
+    if (!request.auth) {
+        throw new HttpsError("unauthenticated", "ログインが必要です。");
+    }
+
+    const senderUid = request.auth.uid;
+    const { targetId } = request.data;
+
+    if (!targetId || senderUid === targetId) {
+        throw new HttpsError("invalid-argument", "無効なターゲットIDです。");
+    }
+
+    try {
+        // 1. 申請者（自分）の最新情報を取得
+        const senderSnap = await db.collection("users").doc(senderUid).get();
+        if (!senderSnap.exists) {
+            throw new HttpsError("not-found", "ユーザーデータが見つかりません。");
+        }
+
+        const senderData = senderSnap.data();
+
+        // 2. 相手の allowMember サブコレクションに情報を書き込む
+        // ここで name と icon を持たせる（非正規化）
+        const allowMemberRef = db
+            .collection("users").doc(targetId)
+            .collection("allowMember").doc(senderUid);
+
+        await allowMemberRef.set({
+            allowinfo: {
+                id: senderUid,
+                username: senderData.username,
+                name: senderData.name, // 非正規化データ
+                icon: senderData.icon, // 非正規化データ
+                bool: false,
+                requestedAt: FieldValue.serverTimestamp(),
+            }
+        });
+
+        return { success: true };
+    } catch (error) {
+        logger.error("requestFollowApproval Error:", error);
+        throw new HttpsError("internal", "申請処理に失敗しました。");
+    }
+});
+
+// usersドキュメントの統計値をシャードから合算して更新する
+exports.aggregateUserStats = onCall({ region: "asia-northeast1", timeoutSeconds: 60 }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
+    const { targetId } = request.data;
+
+    const userRef = admin.firestore().doc(`users/${targetId}`);
+    const shardSnap = await userRef.collection('shards').get();
+
+    let totalCheck = 0;
+    let totalChecker = 0;
+
+    shardSnap.docs.forEach(doc => {
+        const data = doc.data();
+        totalCheck += (data.checkNumber || 0);
+        totalChecker += (data.checkerNumber || 0);
+    });
+
+    // 現在の合計値を親ドキュメントに保存
+    // これにより、アプリ側は shards.get() をせずに済む
+    await userRef.update({
+        checkNumber: totalCheck,
+        checkerNumber: totalChecker,
+        lastAggregatedAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+
+    return { totalCheck, totalChecker };
 });
 
    exports.createRoom = onCall({ region: "asia-northeast1" }, async (request) => {
@@ -2043,7 +2038,7 @@ exports.deleteallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60
        try {
            const docRef = db.collection('users').doc(uid).collection('hostRoom').doc();
            await docRef.set({
-               'date': admin.firestore.FieldValue.serverTimestamp(),
+               'date': FieldValue.serverTimestamp(),
                'owner': uid,
                'delete': false,
                'makeroom': {
@@ -2075,7 +2070,7 @@ exports.deleteallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60
        const data = request.data;
 
        const roomRef = db.collection('users').doc(uid).collection('hostRoom').doc(data.roomId);
-       const updateData = { 'date': admin.firestore.FieldValue.serverTimestamp() };
+       const updateData = { 'date': FieldValue.serverTimestamp() };
        if (data.roomname !== undefined) updateData['makeroom.roomname'] = data.roomname;
        if (data.roomsub !== undefined) updateData['makeroom.roomsub'] = data.roomsub;
        if (data.roompassword !== undefined) updateData['makeroom.roompassword'] = data.roompassword;
@@ -2085,330 +2080,469 @@ exports.deleteallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60
        return { status: "success" };
    });
 
-   exports.createQue = onCall({ region: "asia-northeast1" }, async (request) => {
-       if (!request.auth) {
-         throw new HttpsError("unauthenticated", "認証が必要です。");
-       }
-       const uid = request.auth.uid;
-       const { roomId, icon, title, sub, queList, starttime: starttimeStr, endtime: endtimeStr } = request.data;
+exports.createQue = onCall({ region: "asia-northeast1" }, async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "認証が必要です。");
+    }
+    const uid = request.auth.uid;
+    const { roomId, icon, title, sub, queList, starttime: starttimeStr, endtime: endtimeStr } = request.data;
 
-       const queCount = queList.length;
-       const startTimestamp = admin.firestore.Timestamp.fromDate(new Date(starttimeStr));
-       let endTimestamp = startTimestamp;
-       if (endtimeStr) endTimestamp = admin.firestore.Timestamp.fromDate(new Date(endtimeStr));
+    const queCount = queList.length;
+    const startTimestamp = Timestamp.fromDate(new Date(starttimeStr));
+    let endTimestamp = startTimestamp;
+    if (endtimeStr) endTimestamp =Timestamp.fromDate(new Date(endtimeStr));
 
-       try {
-         const newQueId = await db.runTransaction(async (transaction) => {
-           const roomRef = db.collection('users').doc(uid).collection('hostRoom').doc(roomId);
-           const roomDoc = await transaction.get(roomRef);
+    try {
+      const newQueId = await db.runTransaction(async (transaction) => {
+        const roomRef = db.collection('users').doc(uid).collection('hostRoom').doc(roomId);
+        const roomDoc = await transaction.get(roomRef);
 
-           if (!roomDoc.exists) {
-             throw new HttpsError("not-found", "指定されたルームが見つかりません。");
-           }
+        if (!roomDoc.exists) {
+          throw new HttpsError("not-found", "指定されたルームが見つかりません。");
+        }
 
-           const peopleLimitFromDb = parseInt(roomDoc.data().makeroom.peopleLimit, 10) || 0;
-           const queRef = roomRef.collection('que').doc();
+        const peopleLimitFromDb = parseInt(roomDoc.data().makeroom.peopleLimit, 10) || 0;
+        const queRef = roomRef.collection('que').doc();
 
-           // 問題全体の基本データ
-           transaction.set(queRef, {
-             'date': admin.firestore.FieldValue.serverTimestamp(),
-             'id': queRef.id,
-             'delete': false,
-             'fin': false,
-             'makeque': {
-               'icon': icon || '',
-               'title': title,
-               'sub': sub || '',
-               'queCount': queCount,
-               'starttime': startTimestamp,
-               'endtime': endTimestamp,
-               'finhand': false,
-               'peopleCount': 0,
-               'peopleLimit': peopleLimitFromDb,
-             }
-           });
+        // 問題全体の基本データ
+        transaction.set(queRef, {
+          'date': FieldValue.serverTimestamp(),
+          'id': queRef.id,
+          'delete': false,
+          'fin': false,
+          'makeque': {
+            'icon': icon || '',
+            'title': title,
+            'sub': sub || '',
+            'queCount': queCount,
+            'starttime': startTimestamp,
+            'endtime': endTimestamp,
+            'finhand': false,
+            'peopleCount': 0,
+            'peopleLimit': peopleLimitFromDb,
+          }
+        });
 
-           // ★ 修正：大規模対応のため slots 生成ループを削除し、分散カウンター（シャード）を初期化
-           for (let i = 0; i < 10; i++) {
-             transaction.set(queRef.collection('shards').doc(i.toString()), { peopleCount: 0 });
-           }
+        // ★ 修正：大規模対応のため slots 生成ループを削除し、分散カウンター（シャード）を初期化
+        for (let i = 0; i < 10; i++) {
+          transaction.set(queRef.collection('shards').doc(i.toString()), { peopleCount: 0 });
+        }
 
-           let qCounter = 0;
-           for (const q of queList) {
-             qCounter++;
-             const qListRef = queRef.collection('queList').doc();
+        let qCounter = 0;
+        for (const q of queList) {
+          qCounter++;
+          const qListRef = queRef.collection('queList').doc();
 
-             // ★ 修正：makecontent の中身となるオブジェクトを直接作成
-             let mData = {
-               'date': admin.firestore.FieldValue.serverTimestamp(),
-               'id': qListRef.id,
-               'type': q.type,
-               'title': q.title,
-               'truePoint': parseInt(q.truePoint, 10) || 0,
-               'falsePoint': parseInt(q.falsePoint, 10) || 0,
-               'answer': q.answer,
-               'contentList': q.wordList || [],
-               'carful':q.carful || '',// Flutterが length を取る配列
-             };
+          // ★ 修正：makecontent の中身となるオブジェクトを直接作成
+          let mData = {
+            'date': FieldValue.serverTimestamp(),
+            'id': qListRef.id,
+            'type': q.type,
+            'title': q.title,
+            'truePoint': parseInt(q.truePoint, 10) || 0,
+            'falsePoint': parseInt(q.falsePoint, 10) || 0,
+            'answer': q.answer,
+            'contentList': q.wordList || [],
+            'carful':q.carful || '',// Flutterが length を取る配列
+          };
 
-             // 選択問題なら同じ階層に voteCount を入れる（二重にしない）
-             if (q.type === '選択問題' && q.wordList) {
-               mData['voteCount'] = Array(q.wordList.length).fill(0);
-             }
+          // 選択問題なら同じ階層に voteCount を入れる（二重にしない）
+          if (q.type === '選択問題' && q.wordList) {
+            mData['voteCount'] = Array(q.wordList.length).fill(0);
+          }
 
-             // ここで 'makecontent': mData とすることで、mDataの中身が直接入る
-             transaction.set(qListRef, {
-               'count': qCounter,
-               'makecontent': mData
-             });
-           }
+          // ここで 'makecontent': mData とすることで、mDataの中身が直接入る
+          transaction.set(qListRef, {
+            'count': qCounter,
+            'makecontent': mData
+          });
 
-           transaction.update(roomRef, {
-             'makeroom.queCount': admin.firestore.FieldValue.increment(-queCount)
-           });
+          // ★ 追加：設問ごとの投票集計用シャード（10個）を初期化
+          if (q.type === '選択問題' && q.wordList) {
+            for (let i = 0; i < 10; i++) {
+              const shardRef = qListRef.collection('voteShards').doc(i.toString());
+              transaction.set(shardRef, {
+                counts: Array(q.wordList.length).fill(0)
+              });
+            }
+          }
+        }
 
-           return queRef.id;
-         });
+        transaction.update(roomRef, {
+          'makeroom.queCount': FieldValue.increment(-queCount)
+        });
 
-         return { success: true, queId: newQueId };
-       } catch (error) {
-         console.error("createQue Error: ", error);
-         throw new HttpsError("internal", error.message);
-       }
-     });
+        return queRef.id;
+      });
 
-   exports.updateAnswer = onCall({ region: "asia-northeast1" }, async (request) => {
-       if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
-       const uid = request.auth.uid;
-       const { myid, roomid, queid, guessList } = request.data;
+      return { success: true, queId: newQueId };
+    } catch (error) {
+      console.error("createQue Error: ", error);
+      throw new HttpsError("internal", error.message);
+    }
+  });
 
-       const baseRef = db.collection("users").doc(myid).collection("hostRoom").doc(roomid).collection("que").doc(queid);
+exports.updateAnswer = onCall({ region: "asia-northeast1" }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
+    const uid = request.auth.uid;
+    const { myid, roomid, queid, guessList } = request.data;
+    const baseRef = db.collection("users").doc(myid).collection("hostRoom").doc(roomid).collection("que").doc(queid);
 
-       try {
-           await db.runTransaction(async (transaction) => {
-               // 1. サーバー側で最新の期限と終了フラグを直接取得
-               const queSnap = await transaction.get(baseRef);
-               if (!queSnap.exists) {
-                   throw new HttpsError("not-found", "問題が見つかりません。");
-               }
+    try {
+        await db.runTransaction(async (transaction) => {
+            const queSnap = await transaction.get(baseRef);
+            if (!queSnap.exists) throw new HttpsError("not-found", "問題が見つかりません。");
+            const queData = queSnap.data();
 
-               const queData = queSnap.data();
-               const serverNowMillis = admin.firestore.Timestamp.now().toMillis();
-               const startTime = queData.makeque.starttime;
-               const endTime = queData.makeque.endtime;
-               const isFinHand = queData.makeque.finhand;
+            const serverNowMillis = admin.firestore.Timestamp.now().toMillis();
+            const startTime = queData.makeque.starttime;
+            const endTime = queData.makeque.endtime;
+            const isFinHand = queData.makeque.finhand;
 
-               // 期限チェック
-               if (startTime && endTime && startTime.toMillis() !== endTime.toMillis()) {
-                   if (serverNowMillis > endTime.toMillis()) {
-                       throw new HttpsError("deadline-exceeded", "回答期限を過ぎています。");
-                   }
-               }
-               if (isFinHand === true) {
-                   throw new HttpsError("deadline-exceeded", "ホストによって終了されました。");
-               }
+            if (startTime && endTime && startTime.toMillis() !== endTime.toMillis()) {
+                if (serverNowMillis > endTime.toMillis()) {
+                    throw new HttpsError("deadline-exceeded", "回答期限を過ぎています。");
+                }
+            }
+            if (isFinHand === true) {
+                throw new HttpsError("deadline-exceeded", "ホストによって終了されました。");
+            }
 
-               // ==========================================
-               // ★重要：【事前読み取りフェーズ】
-               // 書き込みを行う前に、必要な snapshot をすべて取得する
-               // ==========================================
-               const snapshots = {};
-               for (const que of guessList) {
-                   if (que.type === '選択問題') {
-                       const qListRef = baseRef.collection("queList").doc(que.id);
-                       snapshots[que.id] = await transaction.get(qListRef);
-                   }
-               }
+            // 1. 読み取りフェーズ
+            const readTasks = [];
+            for (const que of guessList) {
+                const qListRef = baseRef.collection("queList").doc(que.id);
+                const userDocRef = qListRef.collection("users").doc(uid);
+                const randomVoteShardId = Math.floor(Math.random() * 10).toString();
+                const voteShardRef = qListRef.collection("voteShards").doc(randomVoteShardId);
 
-               // ==========================================
-               // ★重要：【書き込みフェーズ】
-               // すべての読み取りが終わったので、ここで update / set を行う
-               // ==========================================
-               for (const que of guessList) {
-                   const qListRef = baseRef.collection("queList").doc(que.id);
-                   const userDocRef = qListRef.collection("users").doc(uid);
+                readTasks.push({
+                    que,
+                    userDocRef,
+                    voteShardRef,
+                    userDocPromise: transaction.get(userDocRef),
+                    voteShardPromise: que.type === '選択問題' ? transaction.get(voteShardRef) : null
+                });
+            }
 
-                   let finalGuess = "";
-                   let updateData = {};
+            // 2. 書き込みフェーズ
+            const serverNow = FieldValue.serverTimestamp();
 
-                   if (que.type === '選択問題') {
-                       finalGuess = que.guess;
-                       updateData = {
-                           'makeanswer': {
-                               'date': admin.firestore.FieldValue.serverTimestamp(),
-                               'id': uid,
-                               'vote': parseInt(que.newVote),
-                               'guess': finalGuess,
-                               'title': que.title,
-                           }
-                       };
+            for (const task of readTasks) {
+                const que = task.que;
+                const userDocSnap = await task.userDocPromise;
 
-                       const snapshot = snapshots[que.id];
-                       if (snapshot && snapshot.exists) {
-                           const data = snapshot.data();
-                           if (data.makecontent && data.makecontent.voteCount) {
-                               let vCount = [...data.makecontent.voteCount];
-                               const vOld = parseInt(que.vote);
-                               const vNew = parseInt(que.newVote);
-                               if (vCount[vOld] !== undefined && vCount[vOld] > 0) vCount[vOld] -= 1;
-                               if (vCount[vNew] !== undefined) vCount[vNew] += 1;
-                               transaction.update(qListRef, { 'makecontent.voteCount': vCount });
-                           }
-                       }
+                if (que.type === '選択問題') {
+                    const vNew = parseInt(que.newVote);
+                    let vOld = null;
 
-                       // 選択問題의 ユーザー 回答を 保存
-                       transaction.set(userDocRef, updateData, { merge: true });
+                    if (userDocSnap.exists) {
+                        const oldData = userDocSnap.data();
+                        if (oldData.makeanswer && oldData.makeanswer.vote !== undefined) {
+                            vOld = parseInt(oldData.makeanswer.vote);
+                        }
+                    }
 
-                   } else if (que.type === '記述問題') {
-                       finalGuess = (que.newGuess && que.newGuess !== '') ? que.newGuess : que.guess;
-                       updateData = {
-                           'makeanswer.date': admin.firestore.FieldValue.serverTimestamp(),
-                           'makeanswer.id': uid,
-                           'makeanswer.guess': finalGuess,
-                           'makeanswer.title': que.title,
-                       };
-                       // 記述問題のユーザー回答を更新
-                       transaction.update(userDocRef, updateData);
-                   }
-               }
+                    // 回答が変更された場合のみ集計を更新
+                    if (vOld !== vNew) {
+                        const shardSnap = await task.voteShardPromise;
+                        if (shardSnap && shardSnap.exists) {
+                            let countsArray = shardSnap.data().counts;
+                            if (Array.isArray(countsArray)) {
+                                // 旧回答を無条件でマイナス（0未満も許容）、新回答をプラス
+                                if (vOld !== null && vOld >= 0 && vOld < countsArray.length) {
+                                    countsArray[vOld] -= 1;
+                                }
+                                if (vNew >= 0 && vNew < countsArray.length) {
+                                    countsArray[vNew] += 1;
+                                }
 
-               // 全体回答完了フラグの更新
-               // ★ 修正：新構造の answeredUsers サブコレクション内の自分のドキュメントを更新
-               const answeredUserRef = baseRef.collection("answeredUsers").doc(uid);
-               transaction.set(answeredUserRef, {
-                   'makeanswer': { 'date': admin.firestore.FieldValue.serverTimestamp() }
-               }, { merge: true });
-           });
-           return { status: "success" };
-       } catch (error) {
-           console.error("Update Error Details:", error);
-           if (error instanceof HttpsError) throw error;
-           throw new HttpsError("internal", error.message);
-       }
-   });
+                                transaction.update(task.voteShardRef, {
+                                    counts: countsArray
+                                });
+                            }
+                        }
+                    }
 
-   exports.participateInQuiz = onCall({ region: "asia-northeast1" }, async (request) => {
-       if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
-       const uid = request.auth.uid;
-       const { ownerId, roomId, queId, answers } = request.data;
-       const queDocRef = db.doc(`users/${ownerId}/hostRoom/${roomId}/que/${queId}`);
-       const userPlaylistRef = db.doc(`users/${uid}/playlist/${roomId}`);
+                    transaction.set(task.userDocRef, {
+                        'makeanswer': {
+                            'date': serverNow,
+                            'id': uid,
+                            'vote': vNew,
+                            'guess': que.guess,
+                            'title': que.title,
+                            'type': que.type
+                        }
+                    }, { merge: true });
 
-       try {
-           await db.runTransaction(async (transaction) => {
-               // --- 1. すべての読み取りを最初に行う（Firestoreトランザクションの鉄則） ---
+                } else if (que.type === '記述問題') {
+                    const finalGuess = (que.newGuess && que.newGuess !== '') ? que.newGuess : que.guess;
+                    transaction.set(task.userDocRef, {
+                        'makeanswer': {
+                            'date': serverNow,
+                            'id': uid,
+                            'guess': finalGuess,
+                            'title': que.title,
+                            'type': que.type
+                        }
+                    }, { merge: true });
+                }
+            }
 
-               // 問題基本情報の取得
-               const queSnap = await transaction.get(queDocRef);
-               if (!queSnap.exists) throw new HttpsError("not-found", "問題が見つかりません。");
-               const queData = queSnap.data();
+            const answeredUserRef = baseRef.collection("answeredUsers").doc(uid);
+            transaction.set(answeredUserRef, {
+                'makeanswer': { 'date': serverNow, 'id': uid }
+            }, { merge: true });
+        });
+        return { status: "success" };
+    } catch (error) {
+        console.error("Update Error Details:", error);
+        if (error instanceof HttpsError) throw error;
+        throw new HttpsError("internal", error.message);
+    }
+});
 
-               // 分散カウンター（シャード）をすべて読み取る
-               const shardRefs = [];
-               for (let i = 0; i < 10; i++) {
-                   shardRefs.push(queDocRef.collection("shards").doc(i.toString()));
-               }
-               const shardSnaps = await Promise.all(shardRefs.map(ref => transaction.get(ref)));
+exports.participateInQuiz = onCall({ region: "asia-northeast1", timeoutSeconds: 60 }, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
 
-               // 現在の合計参加人数を計算
-               let currentTotalPeople = 0;
-               shardSnaps.forEach(s => {
-                   if (s.exists) currentTotalPeople += (s.data().peopleCount || 0);
-               });
+    const uid = request.auth.uid;
+    const { ownerId, roomId, queId, answers } = request.data;
 
-               // 二重参加の防止チェック
-               const answeredUserRef = queDocRef.collection("answeredUsers").doc(uid);
-               const answeredUserSnap = await transaction.get(answeredUserRef);
-               if (answeredUserSnap.exists) throw new HttpsError("already-exists", "既に回答済みです。");
+    if (!ownerId || !roomId || !queId || !answers) {
+        throw new HttpsError("invalid-argument", "不足しているパラメータがあります。");
+    }
 
-               // 選択問題のマスターデータを事前に取得（書き込み用）
-               const qListSnaps = {};
-               for (const ans of answers) {
-                   if (ans.type === '選択問題') {
-                       const qListRef = queDocRef.collection("queList").doc(ans.id);
-                       qListSnaps[ans.id] = await transaction.get(qListRef);
-                   }
-               }
+    const queDocRef = db.doc(`users/${ownerId}/hostRoom/${roomId}/que/${queId}`);
+    const userPlaylistRef = db.doc(`users/${uid}/playlist/${roomId}`);
+    const answeredUserRef = queDocRef.collection("answeredUsers").doc(uid);
 
-               // --- 2. 判定ロジック（ここを通過した者だけが書き込める） ---
+    try {
+        // --- 事前チェック（トランザクション外） ---
+        const queSnap = await queDocRef.get();
+        if (!queSnap.exists) throw new HttpsError("not-found", "問題が見つかりません。");
+        const queData = queSnap.data();
+        if (queData.makeque.finhand === true) {
+            throw new HttpsError("deadline-exceeded", "ホストによって終了されました。");
+        }
 
-               // 定員チェック（最終審判：このトランザクションが成功する時点で、絶対にLimitを超えない）
-               if (currentTotalPeople >= queData.makeque.peopleLimit) {
-                   throw new HttpsError("resource-exhausted", "満員です。");
-               }
+        // --- 書き込み処理（createQueの配列構造を維持） ---
+        await db.runTransaction(async (transaction) => {
+            // 1. 読み取り処理をすべて最初に実行する（Firestoreの制約）
+            const answeredUserSnap = await transaction.get(answeredUserRef);
+            if (answeredUserSnap.exists) {
+                throw new HttpsError("already-exists", "既に回答済みです。");
+            }
 
-               // 期限・手動終了の判定
-               const serverNowMillis = admin.firestore.Timestamp.now().toMillis();
-               const startTime = queData.makeque.starttime;
-               const endTime = queData.makeque.endtime;
-               const isFinHand = queData.makeque.finhand;
+            // 投票用シャードの読み取りをループの前に実行
+            const voteShardInfoList = [];
+            for (const ans of answers) {
+                if (ans.type === '選択問題') {
+                    const qListRef = queDocRef.collection("queList").doc(ans.id);
+                    const randomVoteShardId = Math.floor(Math.random() * 10).toString();
+                    const voteShardRef = qListRef.collection("voteShards").doc(randomVoteShardId);
 
-               if (startTime && endTime && startTime.toMillis() !== endTime.toMillis()) {
-                   if (serverNowMillis > endTime.toMillis()) {
-                       throw new HttpsError("deadline-exceeded", "回答期限を過ぎています。");
-                   }
-               }
+                    // 読み取り予約
+                    voteShardInfoList.push({
+                        ans: ans,
+                        ref: voteShardRef,
+                        snap: await transaction.get(voteShardRef) // ここで読み取る
+                    });
+                }
+            }
 
-               if (isFinHand === true) {
-                   throw new HttpsError("deadline-exceeded", "ホストによって終了されました。");
-               }
+            // 2. 書き込み処理をすべて実行する
+            const serverNow = FieldValue.serverTimestamp();
 
-               // --- 3. 書き込み処理（ここからは純粋なデータ更新） ---
-               const serverNow = admin.firestore.Timestamp.now();
+            // 回答済みフラグ
+            transaction.set(answeredUserRef, {
+                makeanswer: { date: serverNow, id: uid }
+            });
 
-               // ランダムなシャードを選択してカウントアップ
-               const randomShardId = Math.floor(Math.random() * 10).toString();
-               transaction.update(queDocRef.collection("shards").doc(randomShardId), {
-                   peopleCount: admin.firestore.FieldValue.increment(1)
-               });
+            // プレイリスト更新
+            transaction.set(userPlaylistRef, {
+                date: serverNow,
+                ids: { myid: ownerId, roomid: roomId }
+            }, { merge: true });
 
-               // ユーザーのプレイリストを更新
-               transaction.set(userPlaylistRef, {
-                   date: serverNow,
-                   ids: {
-                       myid: ownerId,
-                       roomid: roomId
-                   }
-               }, { merge: true });
+            // 参加人数のカウントアップ（シャード）
+            const randomShardId = Math.floor(Math.random() * 10).toString();
+            const shardRef = queDocRef.collection("shards").doc(randomShardId);
+            transaction.update(shardRef, {
+                peopleCount: FieldValue.increment(1)
+            });
 
-               // 参加者リストへの追加（UID固定）
-               transaction.set(answeredUserRef, {
-                   makeanswer: { date: serverNow, id: uid }
-               });
+            // 各設問への回答保存
+            for (const ans of answers) {
+                const qListRef = queDocRef.collection("queList").doc(ans.id);
+                const userAnsRef = qListRef.collection("users").doc(uid);
 
-               // 各設問への回答保存
-               for (const ans of answers) {
-                   const qListRef = queDocRef.collection("queList").doc(ans.id);
+                transaction.set(userAnsRef, {
+                    makeanswer: {
+                        date: serverNow,
+                        id: uid,
+                        vote: ans.vote,
+                        guess: ans.guess,
+                        title: ans.title,
+                        type: ans.type
+                    }
+                });
+            }
 
-                   // ユーザー個別の回答
-                   transaction.set(qListRef.collection("users").doc(uid), {
-                       makeanswer: {
-                           date: serverNow, id: uid, vote: ans.vote,
-                           guess: ans.guess, title: ans.title, type: ans.type
-                       }
-                   });
+            // 投票配列(Array)の更新（事前に読み取ったスナップショットを使用）
+            for (const info of voteShardInfoList) {
+                const voteIdx = parseInt(info.ans.vote);
+                if (info.snap.exists) {
+                    const countsArray = info.snap.data().counts;
+                    if (Array.isArray(countsArray) && voteIdx < countsArray.length) {
+                        countsArray[voteIdx] += 1;
+                        transaction.update(info.ref, {
+                            counts: countsArray
+                        });
+                    }
+                }
+            }
+        });
 
-                   // 選択問題の統計（voteCount）の更新
-                   if (ans.type === '選択問題') {
-                       const qListData = qListSnaps[ans.id].data();
-                       if (qListData && qListData.makecontent && qListData.makecontent.voteCount) {
-                           let vCount = [...qListData.makecontent.voteCount];
-                           const voteIdx = parseInt(ans.vote);
-                           if (vCount[voteIdx] !== undefined) {
-                               vCount[voteIdx] += 1;
-                               transaction.update(qListRef, { "makecontent.voteCount": vCount });
-                           }
-                       }
-                   }
-               }
-           });
-           return { status: "OK" };
-       } catch (error) {
-           console.error("Error in participateInQuiz:", error);
-           if (error instanceof HttpsError) throw error;
-           throw new HttpsError("internal", error.message);
-       }
-   });
+        return { status: "OK" };
+
+    } catch (error) {
+        console.error("Error in participateInQuiz:", error);
+        if (error instanceof HttpsError) throw error;
+        throw new HttpsError("internal", error.message);
+    }
+});
+
+      // テスト用の大規模同時実行関数
+     // テスト用の同時実行関数（100人規模）
+    // テスト用の同時実行関数（100人規模）
+ // テスト用の同時実行関数（100人規模）
+// テスト用の同時実行関数（100人規模）
+exports.participateInQuizVerTest = onCall({
+    region: "asia-northeast1",
+    memory: "2GiB",
+    timeoutSeconds: 540
+}, async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
+
+    const { ownerId, roomId, queId, answers } = request.data;
+    const TOTAL_USERS = 1000;
+
+    logger.info(`🚀 Starting stress test: ${TOTAL_USERS} users for Quiz: ${queId}`);
+
+    // 1. 設問の選択肢データを事前に取得する
+    const queListSnap = await db.collection(`users/${ownerId}/hostRoom/${roomId}/que/${queId}/queList`).get();
+    const questionDataMap = {};
+    queListSnap.forEach(doc => {
+        const data = doc.data().makecontent;
+        questionDataMap[doc.id] = {
+            type: data.type,
+            contentList: data.contentList || []
+        };
+    });
+
+    // 2. 記述問題のテスト集計を意味あるものにするためのダミー回答候補
+    const dummyGuesses = ["りんご", "ばなな", "みかん", "ぶどう", "いちご"];
+
+    const tasks = Array.from({ length: TOTAL_USERS }).map((_, index) => {
+        const fakeUid = `test-user-${index.toString().padStart(3, '0')}`;
+
+        // 3. 実際の設問データに基づいて回答を生成
+        const simulatedAnswers = answers.map(ans => {
+            const qInfo = questionDataMap[ans.id];
+            let simulatedVote = "0";
+            let simulatedGuess = "";
+
+            if (qInfo && qInfo.type === '選択問題') {
+                // 実際の選択肢の範囲内でランダムに投票
+                const maxIndex = qInfo.contentList.length > 0 ? qInfo.contentList.length : 1;
+                const randomIndex = Math.floor(Math.random() * maxIndex);
+                simulatedVote = randomIndex.toString();
+                // 記述内容（guess）も選択肢のテキストを入れる（本番の挙動を再現）
+                simulatedGuess = qInfo.contentList[randomIndex] || "";
+            } else {
+                // 記述問題の場合：ダミー回答群からランダムに選ぶ（集計の偏りを作るため）
+                simulatedGuess = dummyGuesses[Math.floor(Math.random() * dummyGuesses.length)];
+                simulatedVote = "0";
+            }
+
+            return {
+                ...ans,
+                vote: simulatedVote,
+                guess: simulatedGuess
+            };
+        });
+
+        return simulateUserAction(fakeUid, ownerId, roomId, queId, simulatedAnswers);
+    });
+
+    const results = await Promise.allSettled(tasks);
+
+    const successCount = results.filter(r => r.status === 'fulfilled').length;
+    const failureCount = results.filter(r => r.status === 'rejected').length;
+
+    logger.info(`🏁 Test Finished. Success: ${successCount}, Failure: ${failureCount}`);
+
+    return {
+        total: TOTAL_USERS,
+        success: successCount,
+        failure: failureCount
+    };
+});
+
+// 内部ロジック実行用の補助関数（シャード対応・構造維持版）
+async function simulateUserAction(uid, ownerId, roomId, queId, answers) {
+    const queDocRef = db.doc(`users/${ownerId}/hostRoom/${roomId}/que/${queId}`);
+
+    return await db.runTransaction(async (transaction) => {
+        const queSnap = await transaction.get(queDocRef);
+        if (!queSnap.exists) throw new Error("not-found");
+
+        const answeredUserRef = queDocRef.collection("answeredUsers").doc(uid);
+        const answeredUserSnap = await transaction.get(answeredUserRef);
+        if (answeredUserSnap.exists) return;
+
+        const serverNow = Timestamp.now();
+
+        // 参加人数の分散シャード更新 (0~9)
+        const randomShardId = Math.floor(Math.random() * 10).toString();
+        transaction.update(queDocRef.collection("shards").doc(randomShardId), {
+            peopleCount: FieldValue.increment(1)
+        });
+
+        // 参加者一覧への記録
+        transaction.set(answeredUserRef, {
+            makeanswer: { date: serverNow, id: uid }
+        });
+
+        for (const ans of answers) {
+            const qListRef = queDocRef.collection("queList").doc(ans.id);
+
+            // 個別の設問回答 (usersサブコレクション) への記録
+            // 構造を変えず、ans.guess を正しく格納
+            transaction.set(qListRef.collection("users").doc(uid), {
+                makeanswer: {
+                    date: serverNow,
+                    id: uid,
+                    vote: ans.vote,
+                    guess: ans.guess,
+                    title: ans.title,
+                    type: ans.type
+                }
+            });
+
+            if (ans.type === '選択問題') {
+                // 投票集計用分散シャード (voteShards) の更新
+                const voteIdx = parseInt(ans.vote);
+                const randomVoteShardId = Math.floor(Math.random() * 10).toString();
+                const voteShardRef = qListRef.collection("voteShards").doc(randomVoteShardId);
+
+                transaction.update(voteShardRef, {
+                    [`counts.${voteIdx}`]: FieldValue.increment(1)
+                });
+            }
+        }
+    });
+}
 
    exports.checkTimeLimit = onCall({ region: "asia-northeast1" }, async (request) => {
        if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
@@ -2511,93 +2645,285 @@ exports.deleteallowuser = onCall({ region: "asia-northeast1", timeoutSeconds: 60
     * 100万人規模に対応したランキング集計関数
     * サブコレクション方式 (rankUsers) を採用し、将来的な課金制限にも対応
     */
-   exports.generateRanking = onCall({ region: "asia-northeast1", memory: "1GiB", timeoutSeconds: 540 }, async (request) => {
-       logger.info("generateRanking triggered.");
-       const { roomid, queList, rankname, rankpassword, openmode, openlimit, plan, hostUid } = request.data;
+  exports.generateRanking = onCall({ region: "asia-northeast1", memory: "1GiB", timeoutSeconds: 540 }, async (request) => {
+      logger.info("generateRanking triggered.");
+      const { roomid, queList, rankname, rankpassword, openmode, openlimit, plan, hostUid } = request.data;
 
-       if (!roomid || !queList || !hostUid) {
-           throw new HttpsError("invalid-argument", "Missing required parameters.");
-       }
+      if (!roomid || !queList || !hostUid) {
+          throw new HttpsError("invalid-argument", "Missing required parameters.");
+      }
 
-       const rankRef = db.collection("users").doc(hostUid).collection("hostRoom").doc(roomid).collection("rank").doc();
-       const rankId = rankRef.id;
+      const rankRef = db.collection("users").doc(hostUid).collection("hostRoom").doc(roomid).collection("rank").doc();
+      const rankId = rankRef.id;
 
-       try {
-           // 1. 全対象クイズの answeredUsers からデータを収集
-           const allUserPoints = {}; // { uid: { total: number, name: string } }
+      try {
+          // 1. 全対象クイズの answeredUsers からデータを収集
+          const allUserPoints = {}; // { uid: { total: number, name: string } }
 
-           const queIds = Object.values(queList);
-           for (const qId of queIds) {
-               const answeredUsersSnap = await db.collection("users").doc(hostUid)
-                   .collection("hostRoom").doc(roomid)
-                   .collection("que").doc(qId)
-                   .collection("answeredUsers").get();
+          const queIds = Object.values(queList);
+          for (const qId of queIds) {
+              const answeredUsersSnap = await db.collection("users").doc(hostUid)
+                  .collection("hostRoom").doc(roomid)
+                  .collection("que").doc(qId)
+                  .collection("answeredUsers").get();
 
-               answeredUsersSnap.forEach(doc => {
-                   const data = doc.data().makeanswer;
-                   if (!data || !data.id) return;
+              answeredUsersSnap.forEach(doc => {
+                  const data = doc.data().makeanswer;
+                  if (!data || !data.id) return;
 
-                   const uid = data.id;
-                   const point = data.total || 0;
-                   const name = data.name || "名無し";
+                  const uid = data.id;
+                  const point = data.total || 0;
+                  const name = data.name || "名無し";
 
-                   if (!allUserPoints[uid]) {
-                       allUserPoints[uid] = { total: 0, name: name };
-                   }
-                   allUserPoints[uid].total += point;
-               });
-           }
+                  if (!allUserPoints[uid]) {
+                      allUserPoints[uid] = { total: 0, name: name };
+                  }
+                  allUserPoints[uid].total += point;
+              });
+          }
 
-           // 2. メモリ上でソートして順位を確定
-           const sortedUsers = Object.entries(allUserPoints)
-               .map(([uid, info]) => ({ uid, ...info }))
-               .sort((a, b) => b.total - a.total);
+          // 2. メモリ上でソートして順位を確定
+          const sortedUsers = Object.entries(allUserPoints)
+              .map(([uid, info]) => ({ uid, ...info }))
+              .sort((a, b) => b.total - a.total);
 
-           // 3. ランキング基本情報の作成
-           await rankRef.set({
-               now: admin.firestore.FieldValue.serverTimestamp(),
-               makerank: {
-                   id: rankId,
-                   rankname,
-                   rankPassword: rankpassword,
-                   openmode,
-                   openlimit,
-                   plan,
-               }
-           });
+          // 3. ランキング基本情報の作成
+          await rankRef.set({
+              now: FieldValue.serverTimestamp(),
+              makerank: {
+                  id: rankId,
+                  rankname,
+                  rankPassword: rankpassword,
+                  openmode,
+                  openlimit,
+                  plan,
+              }
+          });
 
-           // 4. 対象クイズリストの保存 (queList サブコレクション)
-           const batchQue = db.batch();
-           for (const [title, id] of Object.entries(queList)) {
-               const qDocRef = rankRef.collection("queList").doc();
-               batchQue.set(qDocRef, { makequelist: { id, title } });
-           }
-           await batchQue.commit();
+          // 4. 対象クイズリストの保存 (queList サブコレクション)
+          const batchQue = db.batch();
+          for (const [title, id] of Object.entries(queList)) {
+              const qDocRef = rankRef.collection("queList").doc();
+              batchQue.set(qDocRef, { makequelist: { id, title } });
+          }
+          await batchQue.commit();
 
-           // 5. BulkWriter を使用して 1人1ドキュメントで高速書き込み
-           const writer = db.bulkWriter();
+          // 5. BulkWriter を使用して 1人1ドキュメントで高速書き込み
+          const writer = db.bulkWriter();
 
-           sortedUsers.forEach((user, index) => {
-               const userRank = index + 1;
-               const userDocRef = rankRef.collection("rankUsers").doc(user.uid);
+          sortedUsers.forEach((user, index) => {
+              const userRank = index + 1;
+              const userDocRef = rankRef.collection("rankUsers").doc(user.uid);
 
-               writer.set(userDocRef, {
-                   uid: user.uid,
-                   name: user.name,
-                   totalPoint: user.total,
-                   rank: userRank,
-                   updatedAt: admin.firestore.FieldValue.serverTimestamp()
-               });
-           });
+              writer.set(userDocRef, {
+                  uid: user.uid,
+                  name: user.name,
+                  totalPoint: user.total,
+                  rank: userRank,
+                  updatedAt: FieldValue.serverTimestamp()
+              });
+          });
 
-           // 書き込み完了を待機
-           await writer.close();
+          // 書き込み完了を待機
+          await writer.close();
 
-           logger.info(`Ranking generated successfully: ${rankId} with ${sortedUsers.length} users.`);
-           return { success: true, rankId: rankId };
+          logger.info(`Ranking generated successfully: ${rankId} with ${sortedUsers.length} users.`);
+          return { success: true, rankId: rankId };
 
-       } catch (error) {
-           logger.error("Error generating ranking:", error);
-           throw new HttpsError("internal", "Ranking generation failed.");
-       }
-   });
+      } catch (error) {
+          logger.error("Error generating ranking:", error);
+          throw new HttpsError("internal", "Ranking generation failed.");
+      }
+  });
+
+  /**
+   * 退会済みユーザーのIDを他人のチェックバケットから一掃し、カウントを修正する
+   */
+  exports.cleanupUserCheckBucket = onCall({ region: "asia-northeast1", timeoutSeconds: 60 }, async (request) => {
+      // 1. 認証チェック
+      if (!request.auth) {
+          throw new HttpsError("unauthenticated", "認証が必要です。");
+      }
+
+      const { ownerId, targetIds } = request.data;
+
+      // 2. バリデーション
+      if (!ownerId || !targetIds || !Array.isArray(targetIds) || targetIds.length === 0) {
+          throw new HttpsError("invalid-argument", "有効なownerIdとtargetIdsが必要です。");
+      }
+
+      try {
+          const userRef = db.collection("users").doc(ownerId);
+          const checkCollectionRef = userRef.collection("check");
+
+          // 3. ゴミIDを含んでいるバケットドキュメントを検索
+          // array-contains-any は一度に30件（旧10件から緩和）まで指定可能
+          // fetchUserで取得する単位（10件前後）なら一度のクエリで完結します
+          const snapshot = await checkCollectionRef
+              .where("id", "array-contains-any", targetIds)
+              .get();
+
+          if (snapshot.empty) {
+              return { status: "no-action", message: "対象のIDは見つかりませんでした。" };
+          }
+
+          const batch = db.batch();
+
+          // 4. 各バケットからIDを削除
+          snapshot.docs.forEach((doc) => {
+              batch.update(doc.ref, {
+                  'id': FieldValue.arrayRemove(...targetIds)
+              });
+          });
+
+          // 5. 分散シャードのカウントをマイナス
+          // 0-9のいずれかのシャードをランダムに選択して整合性を合わせる
+          const randomShardId = Math.floor(Math.random() * 10).toString();
+          const shardRef = userRef.collection("shards").doc(randomShardId);
+
+          batch.set(shardRef, {
+              'checkNumber': FieldValue.increment(-targetIds.length)
+          }, { merge: true });
+
+          // 6. 実行
+          await batch.commit();
+
+          console.log(`Cleanup success: Removed ${targetIds.length} IDs from ${ownerId}'s bucket.`);
+          return { status: "success", removedCount: targetIds.length };
+
+      } catch (error) {
+          console.error("Cleanup Error Details:", error);
+          throw new HttpsError("internal", "クリーンアップ処理に失敗しました。");
+      }
+  });
+
+  exports.cleanupUserCheckerBucket = onCall({ region: "asia-northeast1" }, async (request) => {
+      if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
+
+      const { ownerId, targetIds } = request.data;
+      if (!ownerId || !targetIds || !Array.isArray(targetIds)) {
+          throw new HttpsError("invalid-argument", "引数が不正です。");
+      }
+
+      try {
+          const userRef = db.collection("users").doc(ownerId);
+          const checkerCollectionRef = userRef.collection("checker");
+
+          // ゴミIDが含まれるバケットを検索
+          const snapshot = await checkerCollectionRef
+              .where("id", "array-contains-any", targetIds)
+              .get();
+
+          if (snapshot.empty) return { status: "no-action" };
+
+          const batch = db.batch();
+
+          // バケットからIDを削除
+          snapshot.docs.forEach((doc) => {
+              batch.update(doc.ref, {
+                  'id': FieldValue.arrayRemove(...targetIds)
+              });
+          });
+
+          // シャードのカウントを修正 (checkerNumber)
+          const randomShardId = Math.floor(Math.random() * 10).toString();
+          const shardRef = userRef.collection("shards").doc(randomShardId);
+          batch.set(shardRef, {
+              'checkerNumber': FieldValue.increment(-targetIds.length)
+          }, { merge: true });
+
+          await batch.commit();
+          return { status: "success", count: targetIds.length };
+      } catch (error) {
+          console.error("Checker Cleanup Error:", error);
+          throw new HttpsError("internal", "エラーが発生しました。");
+      }
+  });
+
+  exports.cleanupPlaylist = onCall({ region: "asia-northeast1" }, async (request) => {
+      // 認証チェック
+      if (!request.auth) {
+          throw new HttpsError("unauthenticated", "認証が必要です。");
+      }
+
+      const { targetRoomIds } = request.data;
+      const uid = request.auth.uid;
+
+      if (!targetRoomIds || !Array.isArray(targetRoomIds) || targetRoomIds.length === 0) {
+          return { success: true, message: "対象がありません。" };
+      }
+
+      try {
+          const batch = db.batch();
+          const playlistCollectionRef = db.collection("users").doc(uid).collection("playlist");
+
+          targetRoomIds.forEach((roomId) => {
+              // playlist直下のドキュメントIDはroomIdと一致している前提
+              const docRef = playlistCollectionRef.doc(roomId);
+              batch.delete(docRef);
+          });
+
+          await batch.commit();
+          console.log(`Cleanup Playlist: Removed ${targetRoomIds.length} rooms for user ${uid}`);
+
+          return { success: true, removedCount: targetRoomIds.length };
+      } catch (error) {
+          console.error("cleanupPlaylist ERROR:", error);
+          throw new HttpsError("internal", "クリーンアップ処理に失敗しました。");
+      }
+  });
+
+  // 特定のクイズイベントの全設問の全シャードを合算して親ドキュメントに書き込む
+  exports.aggregateVoteResults = onCall({ region: "asia-northeast1", timeoutSeconds: 120 }, async (request) => {
+      if (!request.auth) throw new HttpsError("unauthenticated", "認証が必要です。");
+
+      const { ownerId, roomId, queId } = request.data;
+      if (!ownerId || !roomId || !queId) {
+          throw new HttpsError("invalid-argument", "不足しているパラメータがあります。");
+      }
+
+      const queListRef = db.collection("users").doc(ownerId)
+          .collection("hostRoom").doc(roomId)
+          .collection("que").doc(queId)
+          .collection("queList");
+
+      try {
+          const queListSnap = await queListRef.get();
+
+          // 全設問に対して並列で集集計処理を実行
+          const promises = queListSnap.docs.map(async (queDoc) => {
+              const data = queDoc.data();
+              if (data.makecontent && data.makecontent.type === '選択問題') {
+                  const shardsSnap = await queDoc.ref.collection("voteShards").get();
+
+                  // 全選択肢の数に基づいて配列を初期化
+                  const contentLen = data.makecontent.contentList ? data.makecontent.contentList.length : 0;
+                  let totalCounts = new Array(contentLen).fill(0);
+
+                  // 全シャードを合算
+                  shardsSnap.docs.forEach(shardDoc => {
+                      const counts = shardDoc.data().counts;
+                      if (Array.isArray(counts)) {
+                          for (let i = 0; i < counts.length; i++) {
+                              if (i < totalCounts.length) {
+                                  totalCounts[i] += (counts[i] || 0);
+                              }
+                          }
+                      }
+                  });
+
+                  // 親ドキュメントの voteCount を最新の合計値で更新
+                  await queDoc.ref.update({
+                      "makecontent.voteCount": totalCounts
+                  });
+              }
+          });
+
+          await Promise.all(promises);
+          return { status: "success" };
+
+      } catch (error) {
+          console.error("Aggregation Error:", error);
+          throw new HttpsError("internal", error.message);
+      }
+  });

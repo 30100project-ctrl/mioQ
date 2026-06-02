@@ -1,9 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:qganizer/answer/make/answer_make_new_check_model.dart';
 import 'package:qganizer/stock/stock_button_page.dart';
 import 'package:qganizer/stock/stock_event_page.dart';
+import 'owner_answer_check_model.dart';
 
 class OwnerAnswerCheckPage extends StatefulWidget {
   OwnerAnswerCheckPage({
@@ -31,13 +31,12 @@ class OwnerAnswerCheckPage extends StatefulWidget {
   @override
   State<OwnerAnswerCheckPage> createState() => _OwnerAnswerCheckPageState(
     openlimit: openlimit ,roomname: roomname,
-   title:title, list: list, myid:myid,
+    title:title, list: list, myid:myid,
     roomid: roomid, queid: queid,cancel: cancel,myname: myname,
   );
 }
 
 class _OwnerAnswerCheckPageState extends State<OwnerAnswerCheckPage> {
-
   _OwnerAnswerCheckPageState({
     required this.roomname,
     required this.openlimit,
@@ -62,302 +61,128 @@ class _OwnerAnswerCheckPageState extends State<OwnerAnswerCheckPage> {
 
   bool now = true;
   bool timeset = false;
+  bool _isProcessing = false; // 連打ガード
 
   DateTime? startSelectedDate;
   TimeOfDay? startSelectedTime;
-
   String announce = '';
 
   @override
   Widget build(BuildContext context) {
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
-    return ChangeNotifierProvider<AnswerMakeNewCheckModel>(
-      create: (_) => AnswerMakeNewCheckModel(),
+    return ChangeNotifierProvider<OwnerAnswerCheckModel>(
+      create: (_) => OwnerAnswerCheckModel(
+        roomname: roomname,
+        openlimit: openlimit,
+        myid: myid,
+        roomid: roomid,
+        queid: queid,
+        guessList: list,
+        title: title,
+        myname: myname,
+      ),
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: false,
           backgroundColor: Color.fromRGBO(36, 7, 255, 1),
           title: Text(
-            textAlign: TextAlign.center,
             '正解の確認',
-            style: TextStyle(
-              fontFamily: 'Murecho',//カスタムフォント
-              fontWeight: FontWeight.w400,
-              fontSize: 20,
-              color: Colors.white,
-            ),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 20, color: Colors.white),
           ),
           centerTitle: true,
         ),
-        body: Consumer<AnswerMakeNewCheckModel>(
+        body: Consumer<OwnerAnswerCheckModel>(
             builder: (context, model, child) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    SizedBox(
-                      height: _height * 0.02,
-                    ),
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: _width * 0.02,
-                        ),
-                        Text(
-                          textAlign: TextAlign.left,
-                          'すぐ発表する',
-                          style: TextStyle(
-                            fontFamily: 'Murecho',//カスタムフォント
-                            fontWeight: FontWeight.w400,
-                            fontSize: 20,
-                          ),
-                        ),
-                        Expanded(child: SizedBox()),
-                        FittedBox(
-                          fit:BoxFit.fill,
-                          child: IconButton(
-                            alignment: Alignment.topLeft,
-                            padding: EdgeInsets.zero,
-                            onPressed: (){
-                              setState(() {
-                                if(now == false){
-                                  now = true;
-                                  timeset = false;
-                                }
-                              });
-                            },
-                            icon:
-                            now == false ?
-                            Icon(
-                              Icons.check_box_outline_blank,
-                              color: Colors.black26,
-                              size: 50,
-                            ) :
-                            Icon(
-                              Icons.check_box,
-                              color: Color.fromRGBO(36, 7, 255, 1),
-                              size: 50,
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: _width * 0.02,
-                        )
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: _width * 0.02,
-                        ),
-                        Text(
-                          textAlign: TextAlign.left,
-                          '発表時間を指定する',
-                          style: TextStyle(
-                            fontFamily: 'Murecho',//カスタムフォント
-                            fontWeight: FontWeight.w400,
-                            fontSize: 20,
-                          ),
-                        ),
-                        Expanded(child: SizedBox()),
-                        FittedBox(
-                          fit:BoxFit.fill,
-                          child: IconButton(
-                            alignment: Alignment.topLeft,
-                            padding: EdgeInsets.zero,
-                            onPressed: (){
-                              setState(() {
-                                if(timeset == false){
-                                  timeset = true;
-                                  now = false;
-                                }
-                              });
-                            },
-                            icon:
-                            timeset == false ?
-                            Icon(
-                              Icons.check_box_outline_blank,
-                              color: Colors.black26,
-                              size: 50,
-                            ) :
-                            Icon(
-                              Icons.check_box,
-                              color: Color.fromRGBO(36, 7, 255, 1),
-                              size: 50,
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: _width * 0.02,
-                        )
-                      ],
-                    ),
-                    SizedBox(
-                      width: _width * 0.02,
-                    ),
-                    //チテキストフィールド　回答開始
-                    Visibility(
-                      visible: timeset == true,
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: _width * 0.08,
-                          ),
-                          //テキスト　回答開始
-                          Text(
-                            textAlign: TextAlign.center,
-                            '発表時間',
-                            style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
-                              fontWeight: FontWeight.w400,
-                              fontSize: 18,
-                            ),
-                          ),
-                          //日付選択
-                          Expanded(
-                            child: SizedBox(
-                            ),
-                          ),
-                          Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Container(
-                                width: _width * 0.3,
-                                height: _height * 0.06,
-                                decoration: BoxDecoration(
-                                  border: Border.all(color: Colors.black38),
-                                  borderRadius: BorderRadius.circular(5),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () => _startPickDate(context),
-                                child: Text(
-                                  textAlign: TextAlign.left,
-                                  startSelectedDate != null ?
-                                  '${startSelectedDate?.year}/'
-                                      '${startSelectedDate?.month}/'
-                                      '${startSelectedDate?.day}' :
-                                  '日付を選択',
-                                  style: TextStyle(
-                                    fontFamily: 'Murecho',//カスタムフォント
-                                    fontWeight: FontWeight.w400,
-                                    fontSize: 20,
-                                    color: Color.fromRGBO(36, 7, 255, 1),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Expanded(child: SizedBox()),
-                          //時刻選択
-                          Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Container(
-                                width: _width * 0.3,
-                                height: _height * 0.06,
-                                decoration: BoxDecoration(
-                                  border: Border.all(color: Colors.black38),
-                                  borderRadius: BorderRadius.circular(5),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () => _startPickTime(context),
-                                child: Text(
-                                  textAlign: TextAlign.left,
-                                  startSelectedTime != null ?
-                                  '${startSelectedTime?.hour}:'
-                                      '${startSelectedTime?.minute}' :
-                                  '時刻を選択',
-                                  style: TextStyle(
-                                    fontFamily: 'Murecho',//カスタムフォント
-                                    fontWeight: FontWeight.w400,
-                                    fontSize: 20,
-                                    color: Color.fromRGBO(36, 7, 255, 1),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          SizedBox(
-                            width: _width * 0.033,
-                          )
-                        ],
-                      ),
-                    ),
-                    SizedBox(
-                      height: _height * 0.02,
-                    ),
-                    Visibility(
-                      visible: announce != '',
-                      child: Text(
-                        textAlign: TextAlign.left,
-                        announce,
-                        style: TextStyle(
-                          fontFamily: 'Murecho',//カスタムフォント
-                          fontWeight: FontWeight.w400,
-                          fontSize: 20,
-                          color: Colors.red,
-                        ),
-                      ),
-                    ),
-                    Visibility(
-                      visible: announce != '',
-                      child: SizedBox(
-                        height: _height * 0.02,
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: _width * 0.05,
-                        ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'イベント:',
-                            style: TextStyle(
-                              fontFamily: 'Murecho',//カスタムフォント
-                              fontWeight: FontWeight.w400,
-                              fontSize: 20,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: _width * 0.05,
-                        ),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              '$title',
-                              style: TextStyle(
-                                fontFamily: 'Murecho',//カスタムフォント
-                                fontWeight: FontWeight.w400,
-                                fontSize: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Divider(
-                      color:  Color.fromRGBO(36, 7, 255, 1),
-                      thickness: 2,
-                      height: _height * 0.02,
-                      indent: 20,
-                      endIndent: 20,
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
+              return Stack(
+                children: [
+                  Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        SizedBox(height: _height * 0.02),
+                        Row(
                           children: [
-                            ListView.builder(
+                            SizedBox(width: _width * 0.02),
+                            Text('すぐ発表する', style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 20)),
+                            Expanded(child: SizedBox()),
+                            IconButton(
+                              onPressed: _isProcessing ? null : (){
+                                setState(() {
+                                  if(now == false){
+                                    now = true;
+                                    timeset = false;
+                                  }
+                                });
+                              },
+                              icon: Icon(
+                                now == false ? Icons.check_box_outline_blank : Icons.check_box,
+                                color: now == false ? Colors.black26 : Color.fromRGBO(36, 7, 255, 1),
+                                size: 50,
+                              ),
+                            ),
+                            SizedBox(width: _width * 0.02)
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            SizedBox(width: _width * 0.02),
+                            Text('発表時間を指定する', style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 20)),
+                            Expanded(child: SizedBox()),
+                            IconButton(
+                              onPressed: _isProcessing ? null : (){
+                                setState(() {
+                                  if(timeset == false){
+                                    timeset = true;
+                                    now = false;
+                                  }
+                                });
+                              },
+                              icon: Icon(
+                                timeset == false ? Icons.check_box_outline_blank : Icons.check_box,
+                                color: timeset == false ? Colors.black26 : Color.fromRGBO(36, 7, 255, 1),
+                                size: 50,
+                              ),
+                            ),
+                            SizedBox(width: _width * 0.02)
+                          ],
+                        ),
+                        Visibility(
+                          visible: timeset == true,
+                          child: Row(
+                            children: [
+                              SizedBox(width: _width * 0.08),
+                              Text('発表時間', style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 18)),
+                              Expanded(child: SizedBox()),
+                              // 日付選択（高さ固定を廃止）
+                              _buildDatePickerBox(_width * 0.3, startSelectedDate != null ? '${startSelectedDate?.year}/${startSelectedDate?.month}/${startSelectedDate?.day}' : '日付を選択', () => _startPickDate(context)),
+                              Expanded(child: SizedBox()),
+                              // 時刻選択（高さ固定を廃止）
+                              _buildDatePickerBox(_width * 0.3, startSelectedTime != null ? '${startSelectedTime?.hour}:${startSelectedTime?.minute.toString().padLeft(2, '0')}' : '時刻を選択', () => _startPickTime(context)),
+                              SizedBox(width: _width * 0.033)
+                            ],
+                          ),
+                        ),
+                        SizedBox(height: _height * 0.02),
+                        if (announce != '') Text(announce, style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 20, color: Colors.red)),
+                        if (announce != '') SizedBox(height: _height * 0.02),
+                        Row(
+                          children: [
+                            SizedBox(width: _width * 0.05),
+                            Align(alignment: Alignment.centerLeft, child: Text('イベント:', style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 20))),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            SizedBox(width: _width * 0.05),
+                            Expanded(child: Align(alignment: Alignment.centerLeft, child: Text('$title', style: TextStyle(fontFamily: 'Murecho', fontWeight: FontWeight.w400, fontSize: 20)))),
+                          ],
+                        ),
+                        Divider(color: Color.fromRGBO(36, 7, 255, 1), thickness: 2, height: _height * 0.02, indent: 20, endIndent: 20),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            child: ListView.builder(
                                 shrinkWrap: true,
                                 physics: NeverScrollableScrollPhysics(),
                                 itemCount: list.length,
@@ -366,249 +191,159 @@ class _OwnerAnswerCheckPageState extends State<OwnerAnswerCheckPage> {
                                   return ListTile(
                                     title:Column(
                                       children: [
-                                        SizedBox(
-                                          height: _height * 0.01,
-                                        ),
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            'クイズ:',
-                                            style: TextStyle(
-                                              fontFamily: 'Murecho',//カスタムフォント
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 20,
-                                            ),
-                                          ),
-                                        ),
-                                        //　テキスト　タイトル
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            '${item['title']}',
-                                            style: TextStyle(
-                                              fontFamily: 'Murecho',//カスタムフォント
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 20,
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          height: _height * 0.02,
-                                        ),
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            '正解:',
-                                            style: TextStyle(
-                                              fontFamily: 'Murecho',//カスタムフォント
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 20,
-                                            ),
-                                          ),
-                                        ),
-                                        //　テキスト　あなたの答え
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            textAlign: TextAlign.left,
-                                            item['type'] == '選択問題' ?
-                                            "${item['vote']}" + " : " + "${item['guess']}" :
-                                            "${item['guess']}",
-                                            style: TextStyle(
-                                              fontFamily: 'Murecho',//カスタムフォント
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 20,
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          height: _height * 0.02,
-                                        ),
-                                        //線
-                                        Divider(
-                                          color:  Color.fromRGBO(36, 7, 255, 1),
-                                          thickness: 2,
-                                          height: _height * 0.02,
-                                          indent: 20,
-                                          endIndent: 20,
-                                        ),
-                                        SizedBox(
-                                          height: _height * 0.02,
-                                        ),
+                                        SizedBox(height: _height * 0.01),
+                                        Align(alignment: Alignment.centerLeft, child: Text('クイズ:', style: TextStyle(fontFamily: 'Murecho', fontSize: 20))),
+                                        Align(alignment: Alignment.centerLeft, child: Text('${item['title']}', style: TextStyle(fontFamily: 'Murecho', fontSize: 20))),
+                                        SizedBox(height: _height * 0.02),
+                                        Align(alignment: Alignment.centerLeft, child: Text('正解:', style: TextStyle(fontFamily: 'Murecho', fontSize: 20))),
+                                        Align(alignment: Alignment.centerLeft, child: Text(item['type'] == '選択問題' ? "${item['vote']} : ${item['guess']}" : "${item['guess']}", style: TextStyle(fontFamily: 'Murecho', fontSize: 20))),
+                                        SizedBox(height: _height * 0.02),
+                                        Divider(color: Color.fromRGBO(36, 7, 255, 1), thickness: 2, height: _height * 0.02, indent: 20, endIndent: 20),
                                       ],
                                     ),
                                   );
                                 }
                             ),
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              ElevatedButton(
+                                  onPressed: _isProcessing ? null : () => Navigator.of(context).pop(),
+                                  style: BlackButtonStyle(_width * 0.45 , _height * 0.07),
+                                  child: Align(alignment: Alignment(0, -0.2), child: Murecho('戻る', 20))
+                              ),
+                              SizedBox(width: _width * 0.02),
+                              ElevatedButton(
+                                  onPressed: _isProcessing ? null : () => _confirmAction(model),
+                                  style: BlueButtonStyle(_width * 0.45, _height * 0.07),
+                                  child: Align(alignment: Alignment(0, -0.2), child: Murecho('確定する', 20))
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(height: _height * 0.02),
+                      ],
+                    ),
+                  ),
+                  if (model.isLoading)
+                    Container(
+                      color: Colors.black45,
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircularProgressIndicator(color: Colors.white),
+                            SizedBox(height: 10),
+                            Text(model.loadingMessage, style: TextStyle(color: Colors.white, fontFamily: 'Murecho', fontSize: 16)),
                           ],
                         ),
                       ),
                     ),
-                    //ボタン　戻る　編集する
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child:
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ElevatedButton(
-                              child:Align(
-                                  alignment: Alignment(0, -0.2),
-                                  child: Murecho('戻る', 20)
-                              ),
-                              onPressed: () {
-                                Navigator.of(context).pop();
-
-                              },
-                              style: BlackButtonStyle(_width * 0.45 , _height * 0.07)
-                          ),
-                          SizedBox(
-                            width: _width * 0.02,
-                          ),
-                          ElevatedButton(
-                              child:Align(
-                                  alignment: Alignment(0, -0.2),
-                                  child: Murecho('確定する', 15)
-                              ),
-                              onPressed: (){
-                                if(timeset == true){
-                                  if(startSelectedTime != null &&
-                                      startSelectedDate != null
-                                  ){
-                                    setState(() {
-                                      announce = '';
-                                    });
-                                    DateTime starttime = DateTime(
-                                      startSelectedDate!.year,
-                                      startSelectedDate!.month,
-                                      startSelectedDate!.day,
-                                      startSelectedTime!.hour,
-                                      startSelectedTime!.minute,
-                                    );
-                                    showDialog<void>(
-                                        context: context,
-                                        builder: (_) {
-                                          return
-                                            OwnerAnswerDialog(
-                                              openlimit: openlimit,
-                                              roomname: roomname,
-                                              title:title,
-                                              list: list,
-                                              myid: myid,
-                                              roomid: roomid,
-                                              queid: queid,
-                                              now: now,
-                                              timeset: timeset,
-                                              time: Timestamp.fromDate(starttime),
-                                              myname: myname,
-                                              cancel: cancel,
-                                            );
-                                        });
-                                  }else{
-                                    setState(() {
-                                      announce = '発表日付を入力してください';
-                                    });
-                                  }
-                                }else if(timeset == false){
-                                  showDialog<void>(
-                                      context: context,
-                                      builder: (_) {
-                                        return
-                                          OwnerAnswerDialog(
-                                            openlimit: openlimit,
-                                            roomname: roomname,
-                                            title:title,
-                                            list: list,
-                                            myid: myid,
-                                            roomid: roomid,
-                                            queid: queid,
-                                            now: now,
-                                            timeset: timeset,
-                                            time: null,
-                                            cancel: cancel,
-                                            myname: myname,
-                                          );
-                                      });
-                                }
-                              },
-                              style: BlueButtonStyle(_width * 0.45, _height * 0.07)
-                          ),
-                        ],
-                      ),
-
-                    ),
-                    SizedBox(
-                      height: _height * 0.02,
-                    ),
-                  ],
-                ),
+                ],
               );
             }
         ),
       ),
     );
   }
-  Future _startPickDate(BuildContext context) async {
-    //DatePickerの初期値
-    final initialDate = DateTime.now();
-    //DatePickerを表示し、選択されたら変数に格納する
-    final newDate = await showDatePicker(
-        context: context,
-        //初期値を設定
-        initialDate: initialDate,
-        //選択できる日付の上限
-        firstDate: DateTime(DateTime.now().year),
-        lastDate: DateTime(DateTime.now().year + 10),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: Color.fromRGBO(36, 7, 255, 1),// 背景色のテーマや選択時の背景色、キャンセル,OKボタンの色
-              onPrimary: Colors.white, // 選択時のテキストカラー
-              onSurface: Colors.black, // カレンダーのテキストカラー
-              surfaceTint:Color.fromRGBO(36, 7, 255, 1), // カレンダーにうっすらかかる色
-            ),
-          ),
-          child: child!,
-        );
-      },);
 
+  // レイアウト崩れ防止用の日時ボックスビルダ
+  Widget _buildDatePickerBox(double width, String text, VoidCallback onTap) {
+    return InkWell(
+      onTap: _isProcessing ? null : onTap,
+      child: Container(
+        width: width,
+        padding: EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(border: Border.all(color: Colors.black38), borderRadius: BorderRadius.circular(5)),
+        child: Text(text, textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Murecho', fontSize: 16, color: Color.fromRGBO(36, 7, 255, 1))),
+      ),
+    );
+  }
 
-    //nullチェック
-    if (newDate != null) {
-      //選択された日付を変数に格納
-      setState(() => startSelectedDate = newDate);
-    } else {
-      //nullならば何もしない
+  void _confirmAction(OwnerAnswerCheckModel model) async {
+    if(timeset == true && (startSelectedTime == null || startSelectedDate == null)){
+      setState(() => announce = '発表日付を入力してください');
       return;
+    }
+
+    setState(() {
+      announce = '';
+      _isProcessing = true;
+    });
+
+    DateTime? starttime;
+    if (timeset) {
+      starttime = DateTime(startSelectedDate!.year, startSelectedDate!.month, startSelectedDate!.day, startSelectedTime!.hour, startSelectedTime!.minute);
+    }
+
+    try {
+      await showDialog<void>(
+          context: context,
+          builder: (_) => OwnerAnswerDialog(
+            openlimit: widget.openlimit,
+            roomname: widget.roomname,
+            title: widget.title,
+            list: widget.list,
+            myid: widget.myid,
+            roomid: widget.roomid,
+            queid: widget.queid,
+            now: now,
+            timeset: timeset,
+            time: starttime != null ? Timestamp.fromDate(starttime) : null,
+            myname: widget.myname,
+            cancel: widget.cancel,
+          )
+      );
+    } catch (e) {
+      // ★ 通信エラーやタイムアウトが発生した場合のダイアログを表示
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('通信エラー', style: TextStyle(fontFamily: 'Murecho')),
+            content: const Text('サーバーとの通信に失敗しました。電波の良い環境で再度お試しください。', style: TextStyle(fontFamily: 'Murecho')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('了解'),
+              ),
+            ],
+          ),
+        );
+      }
+    } finally {
+      // ★ 成功しても失敗しても、ボタンを再度押せるようにする
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+      }
     }
   }
+
+  Future _startPickDate(BuildContext context) async {
+    final initialDate = DateTime.now();
+    final newDate = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: DateTime(DateTime.now().year),
+      lastDate: DateTime(DateTime.now().year + 10),
+      builder: (context, child) => Theme(data: Theme.of(context).copyWith(colorScheme: ColorScheme.light(primary: Color.fromRGBO(36, 7, 255, 1))), child: child!),
+    );
+    if (newDate != null) setState(() => startSelectedDate = newDate);
+  }
+
   Future _startPickTime(BuildContext context) async {
     final initialTime = TimeOfDay(hour: 10, minute: 0);
-
-    //TimePickerを呼び出す
-    final newTime =
-    await showTimePicker(context: context, initialTime: initialTime,
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: Color.fromRGBO(36, 7, 255, 1),// 背景色のテーマや選択時の背景色、キャンセル,OKボタンの色
-              onPrimary: Colors.white, // 選択時のテキストカラー
-              onSurface: Colors.black, // カレンダーのテキストカラー
-              surfaceTint:Color.fromRGBO(36, 7, 255, 1), // カレンダーにうっすらかかる色
-            ),
-          ),
-          child: child!,
-        );
-      },);
-
-    //nullチェック
-    if (newTime != null) {
-      //変数に選択した時刻を格納
-      setState(() => startSelectedTime = newTime);
-    } else {
-      return;
-    }
+    final newTime = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+      builder: (context, child) => Theme(data: Theme.of(context).copyWith(colorScheme: ColorScheme.light(primary: Color.fromRGBO(36, 7, 255, 1))), child: child!),
+    );
+    if (newTime != null) setState(() => startSelectedTime = newTime);
   }
 }

@@ -145,24 +145,6 @@ class _MyHomeState extends State<MyHome> {
     }
 
 
-  Future<void> callFunction() async {
-    try {
-      final HttpsCallable callable = functions
-          .httpsCallable('doubleNumber'); // Firebase Cloud Functions の関数名を指定
-      final HttpsCallableResult result =
-      await callable.call({'number': _counter}); // 関数を呼び出し、引数を渡す
-
-      final data = result.data;
-      setState(() {
-        _counter = data['result'];
-      }); // 関数からの結果を取得
-
-      print('結果: ${data['result']}'); // 結果を表示
-    } catch (e) {
-      print('エラー: $e'); // エラーハンドリング
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(

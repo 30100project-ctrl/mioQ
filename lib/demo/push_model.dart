@@ -66,7 +66,7 @@ class PushModel extends ChangeNotifier{
     notifyListeners();
   }
 
-  void makeNewPushNumber()async{
+  Future makeNewPushNumber()async{
     if(roomMakeBool == true &&
         roomAllowBool == true &&
         queMakeBool == true &&

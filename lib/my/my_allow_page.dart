@@ -10,6 +10,7 @@ import 'my_allow_model.dart';
 
 class MyAllowPage extends StatefulWidget {
   MyAllowPage({
+    super.key,
     required this.pushId,
   });
   final int pushId;
@@ -20,15 +21,46 @@ class MyAllowPage extends StatefulWidget {
 
 class _RoomOwnerAllowPageState extends State<MyAllowPage> {
   final myuid = FirebaseAuth.instance.currentUser!.uid;
-
-  // ★ インスタンスをStateで保持して再生成を防ぐ
   final MyAllowModel _model = MyAllowModel();
 
   @override
   void initState() {
     super.initState();
-    // ★ ページ起動時にデータを取得
-    _model.fetchUser();
+    _fetchInitialData();
+  }
+
+  // 初期読み込み（エラーハンドリング付き）
+  Future<void> _fetchInitialData() async {
+    try {
+      await _model.fetchUser();
+    } catch (e) {
+      if (mounted) _showRetryDialog(context, 'データの取得に失敗しました', _fetchInitialData);
+    }
+  }
+
+  // 再試行ダイアログ
+  void _showRetryDialog(BuildContext context, String message, VoidCallback onRetry) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Murecho('通信エラー', 18),
+        content: Text(message, style: const TextStyle(fontFamily: 'Murecho')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('キャンセル'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              onRetry();
+            },
+            child: const Text('再試行'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -36,22 +68,20 @@ class _RoomOwnerAllowPageState extends State<MyAllowPage> {
     double _height = MediaQuery.of(context).size.height;
     double _width = MediaQuery.of(context).size.width;
 
-    // ★ .value を使用してモデルを確実に同期させる
     return ChangeNotifierProvider<MyAllowModel>.value(
       value: _model,
       child: Scaffold(
           appBar: AppBar(
-            leading: TextButton(
-              child: const Icon(
-                Icons.arrow_back_ios,
-                color: Colors.white,
+            leading: Consumer<MyAllowModel>(
+              builder: (context, model, child) => TextButton(
+                onPressed: model.isLoading ? null : () => Navigator.of(context).pop(),
+                child: const Icon(Icons.arrow_back_ios, color: Colors.white),
               ),
-              onPressed: () => Navigator.of(context).pop(),
             ),
             backgroundColor: const Color.fromRGBO(190, 2, 255, 1),
             title: const Text(
-              textAlign: TextAlign.center,
               'チェック申請一覧',
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Murecho',
                 fontWeight: FontWeight.w400,
@@ -61,6 +91,7 @@ class _RoomOwnerAllowPageState extends State<MyAllowPage> {
             ),
             centerTitle: true,
           ),
+// ... (AppBar等は維持)
           body: Consumer<MyAllowModel>(builder: (context, model, child) {
             return Stack(
               children: [
@@ -74,229 +105,106 @@ class _RoomOwnerAllowPageState extends State<MyAllowPage> {
                           itemBuilder: (BuildContext context, int index) {
                             var item = model.list[index];
                             return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
                               child: ElevatedButton(
-                                onPressed: () async {
+                                onPressed: (model.isLoading || model.isActionLoading) ? null : () async {
                                   await Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        settings: item['id'] == myuid
-                                            ? const RouteSettings(name: '/MyHomePage')
-                                            : const RouteSettings(name: '/PlayerHomePage'),
-                                        builder: (context) => item['id'] == myuid
-                                            ? MyHomePage(pushId: widget.pushId)
-                                            : PlayerHomePage(
-                                          pushId: widget.pushId,
-                                          id: item['id'],
-                                          idList: const [],
-                                        ),
-                                      ));
+                                    context,
+                                    MaterialPageRoute(
+                                      settings: item['id'] == myuid
+                                          ? const RouteSettings(name: '/MyHomePage')
+                                          : const RouteSettings(name: '/PlayerHomePage'),
+                                      builder: (context) => item['id'] == myuid
+                                          ? MyHomePage(pushId: widget.pushId)
+                                          : PlayerHomePage(
+                                        pushId: widget.pushId,
+                                        id: item['id'],
+                                        idList: const [],
+                                      ),
+                                    ),
+                                  );
                                 },
                                 style: ElevatedButton.styleFrom(
                                   elevation: 9,
                                   foregroundColor: Colors.black,
                                   backgroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(15),
                                   ),
                                 ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 2.0),
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Column(
+                                child: Row(
+                                  children: [
+                                    // アイコン表示（非正規化データを使用）
+                                    CircleAvatar(
+                                      backgroundImage: item['icon'] != '' ? NetworkImage(item['icon']) : null,
+                                      child: item['icon'] == '' ? const Icon(Icons.person) : null,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          SizedBox(
-                                            height: 50,
-                                            width: 50,
-                                            child: '${item['icon']}' != '' && '${item['icon']}' != null
-                                                ? CircleAvatar(
-                                              radius: 40,
-                                              backgroundColor: Colors.white,
-                                              backgroundImage: NetworkImage('${item['icon']}'),
-                                            )
-                                                : const Icon(
-                                              Icons.account_circle,
-                                              color: Colors.grey,
-                                              size: 55,
-                                            ),
-                                          ),
+                                          Murecho(item['name'], 14),
+                                          Murecho(item['username'], 12),
                                         ],
                                       ),
-                                      SizedBox(width: _width * 0.02),
-                                      Container(
-                                        width: _width * 0.3,
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              overflow: TextOverflow.ellipsis,
-                                              textAlign: TextAlign.left,
-                                              '${item['name']}',
-                                              style: const TextStyle(
-                                                fontFamily: 'Murecho',
-                                                fontWeight: FontWeight.w400,
-                                                fontSize: 15,
-                                              ),
-                                            ),
-                                            Text(
-                                              overflow: TextOverflow.ellipsis,
-                                              textAlign: TextAlign.left,
-                                              '${item['username']}',
-                                              style: const TextStyle(
-                                                fontFamily: 'Murecho',
-                                                fontWeight: FontWeight.w400,
-                                                fontSize: 15,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
+                                    ),
+                                    // B & Cの対策：アクションボタン
+                                    if (item['bool'] == false)
+                                      ElevatedButton(
+                                        onPressed: model.isActionLoading ? null : () async {
+                                          try {
+                                            await model.deleteUser(index);
+                                          } catch (e) {
+                                            if (mounted) _showRetryDialog(context, '処理がタイムアウトしました。', () => model.deleteUser(index));
+                                          }
+                                        },
+                                        style: BlackButtonStyle(_width * 0.18, _height * 0.035),
+                                        child: Murecho('削除', 13),
                                       ),
-                                      const Expanded(child: SizedBox()),
-                                      Row(
-                                        children: [
-                                          Visibility(
-                                            visible: item['bool'] == false,
-                                            child: ElevatedButton(
-                                                child: Align(
-                                                    alignment: const Alignment(0, -0.2),
-                                                    child: Murecho('削除', 15)),
-                                                onPressed: () async {
-                                                  // 削除処理を待機して画面を更新
-                                                    await model.checkUser(item['id']);
-
-                                                  // ★ 2. 待機後の最新の結果で判定
-                                                  if (model.checkUserBool == true) {
-                                                      await model.deleteBool(item['id'], item['bool']);
-                                                      model.list.removeAt(index);
-                                                      model.dataCount = model.list.length;
-                                                  } else {
-                                                    await model.deleteBool(item['id'], item['bool']);
-                                                    // 存在しない場合はリストから即削除
-                                                    setState(() {
-
-                                                      model.list.removeAt(index);
-                                                      model.dataCount = model.list.length;
-                                                    });
-                                                  }
-                                                },
-                                                style: BlackButtonStyle(_width * 0.2, _height * 0.03)),
-                                          ),
-                                          SizedBox(width: _width * 0.02),
-                                          item['bool'] == false
-                                              ? ElevatedButton(
-                                              onPressed: () async {
-                                                // ★ 1. 存在確認が終わるまで待機
-                                                await model.checkUser(item['id']);
-
-                                                // ★ 2. 待機後の最新の結果で判定
-                                                if (model.checkUserBool == true) {
-                                                  await model.chengebool(true, item['id']);
-                                                  setState(() {
-                                                    item['bool'] = true;
-                                                  });
-                                                } else {
-                                                  // 存在しない場合はリストから即削除
-                                                  setState(() {
-                                                    model.list.removeAt(index);
-                                                    model.dataCount = model.list.length;
-                                                  });
-                                                }
-                                              },
-                                              child: Align(
-                                                  alignment: const Alignment(0, -0.2),
-                                                  child: Murecho('許可', 15)),
-                                              style: MainColorButtonStyle(_width * 0.2, _height * 0.03))
-                                              : ElevatedButton(
-                                              onPressed: () async {
-                                                // ★ 1. まず存在確認を行う
-                                                await model.checkUser(item['id']);
-
-                                                // ★ 2. 存在する場合のみ解除処理を実行
-                                                if (model.checkUserBool == true) {
-                                                  await model.chengebool(false, item['id']);
-                                                  setState(() {
-                                                    item['bool'] = false;
-                                                  });
-                                                } else {
-                                                  // ★ 3. 存在しない場合はエラーにせずリストから即削除
-                                                  setState(() {
-                                                    model.list.removeAt(index);
-                                                    model.dataCount = model.list.length;
-                                                    // リストが空になったかチェック
-                                                    if(model.list.isEmpty) model.allowListNullCheck = true;
-                                                  });
-                                                }
-                                              },
-                                              child: Align(
-                                                  alignment: const Alignment(0, -0.2),
-                                                  child: Murecho('解除', 15)),
-                                              style: MainColorReverseButtonStyle(_width * 0.2, _height * 0.03))
-                                        ],
-                                      ),
-                                    ],
-                                  ),
+                                    const SizedBox(width: 8),
+                                    ElevatedButton(
+                                      onPressed: model.isActionLoading ? null : () async {
+                                        try {
+                                          await model.handleApproval(index, !item['bool']);
+                                        } catch (e) {
+                                          if (mounted) _showRetryDialog(context, '処理がタイムアウトしました。', () => model.handleApproval(index, !item['bool']));
+                                        }
+                                      },
+                                      style: item['bool']
+                                          ? MainColorReverseButtonStyle(_width * 0.18, _height * 0.035)
+                                          : MainColorButtonStyle(_width * 0.18, _height * 0.035),
+                                      child: Murecho(item['bool'] ? '解除' : '許可', 13),
+                                    ),
+                                  ],
                                 ),
                               ),
                             );
                           }),
-                      Visibility(
-                        visible: model.dataCount != model.list.length && model.list.isNotEmpty,
-                        child: Column(
-                          children: [
-                            TextButton(
-                              onPressed: () async {
-                                await model.fetchReDataList();
-                              },
-                              child: const Text(
-                                textAlign: TextAlign.center,
-                                'さらに読み込む',
-                                style: TextStyle(
-                                  fontFamily: 'Murecho',
-                                  fontWeight: FontWeight.w400,
-                                  fontSize: 20,
-                                ),
-                              ),
-                            ),
-                            SizedBox(height: _height * 0.02)
-                          ],
+                      // Cの対策：追加読み込み時のインジケーター表示
+                      if (model.dataCount != model.list.length && model.list.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: model.isMoreLoading
+                              ? const CircularProgressIndicator()
+                              : TextButton(
+                            onPressed: () => model.fetchReDataList(),
+                            child: Murecho('さらに読み込む', 18),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
-                Visibility(
-                  visible: model.allowListNullCheck == true,
-                  child: Center(
-                    child: Container(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Text(
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            'チェック申請はありません',
-                            style: TextStyle(
-                              color: Colors.black38,
-                              fontFamily: 'Murecho',
-                              fontWeight: FontWeight.w600,
-                              fontSize: 15,
-                            ),
-                          ),
-                          SizedBox(height: _height * 0.1)
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                // 初回読み込み時のみ全画面表示
                 if (model.isLoading)
                   Container(
                     color: Colors.white,
-                    child: const Center(
-                      child: CircularProgressIndicator(),
-                    ),
+                    child: const Center(child: CircularProgressIndicator()),
                   ),
+                // ボタン操作中の透過ガード（連打防止を視覚化したい場合）
+                if (model.isActionLoading)
+                  const ModalBarrier(dismissible: false, color: Colors.transparent),
               ],
             );
           })),
