@@ -42,6 +42,44 @@
           "other_platform_oauth_client": []
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:694916909949:android:49a418b049ea1be9fe9a14",
+        "android_client_info": {
+          "package_name": "com.miotoo30100app.qganizer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8mrwtJ5Noh6qRE4xh5aBt9U9uC1BPJT8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:694916909949:android:84b7f4696b14ec71fe9a14",
+        "android_client_info": {
+          "package_name": "com.motoo30100app.qganizer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8mrwtJ5Noh6qRE4xh5aBt9U9uC1BPJT8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
     }
   ],
   "configuration_version": "1"
