@@ -19,14 +19,21 @@
 
 ### 📱 フロントエンド（Mobile & Web）
 **フレームワーク**: Flutter 3.x（iOS / Android / Web クロスプラットフォーム対応）
+
 **言語**: Dart
+
 **状態管理**: Provider + Flutter Hooks（状態管理およびライフサイクル制御）
 
 ### ☁️ バックエンド ＆ クラウドインフラ（GCP / Firebase）
+
 **サーバーレスAPI**: Cloud Functions 2nd Gen（Node.js 22 Runtime）
+
 **データベース**: Cloud Firestore（NoSQL リアルタイムデータベース）
+
 **通知機能**: Firebase Cloud Messaging (FCM) + APNs + `flutter_local_notifications` 
+
 **認証**: Firebase Authentication (Email/Password 認証)
+
 **ストレージ**: Firebase Storage
 
 ### 🛡 セキュリティ ＆ コンプライアンス
